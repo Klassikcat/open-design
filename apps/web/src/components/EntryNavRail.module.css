@@ -222,10 +222,10 @@
 .workspaceMenu :global(.entry-nav-rail__workspace-list) {
   max-height: 180px;
   scrollbar-width: thin;
-  scrollbar-color: #c8c8c4 transparent;
+  scrollbar-color: light-dark(#c8c8c4, var(--border-strong)) transparent;
 }
 .workspaceMenu :global(.entry-nav-rail__workspace-list)::-webkit-scrollbar { width: 4px; }
-.workspaceMenu :global(.entry-nav-rail__workspace-list)::-webkit-scrollbar-thumb { border-radius: 4px; background: #c8c8c4; }
+.workspaceMenu :global(.entry-nav-rail__workspace-list)::-webkit-scrollbar-thumb { border-radius: 4px; background: light-dark(#c8c8c4, var(--border-strong)); }
 .workspaceCreateLimited:global(.entry-nav-rail__menu-item) {
   color: var(--text-faint, #999);
   cursor: not-allowed;
@@ -233,7 +233,7 @@
 .workspaceLimitNote {
   margin: 0;
   padding: 2px 9px 7px 31px;
-  color: #d14343;
+  color: light-dark(#d14343, var(--red));
   font-size: 11px;
   font-weight: 400;
   line-height: 18px;
@@ -252,8 +252,8 @@
 
 /* The supplied HTML restores neutral ink after leaving the open quota chip. */
 .sharedQuotaPill:global(.entry-top-right-account-pill):not(:global(.entry-top-right-account-pill--upgrade)):has(:global([aria-expanded='true'])):not(:hover) {
-  background: #fafafa;
-  color: #666;
+  background: var(--bg-panel);
+  color: light-dark(#666, var(--text-muted));
 }
 
 /* An unresolved workspace tier carries no plan identity. */

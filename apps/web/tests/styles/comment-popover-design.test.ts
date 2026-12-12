@@ -33,7 +33,7 @@ describe('floating comment composer matches main while preserving comment behavi
     const component = readFileSync(componentPath, 'utf8');
     expect(component).toContain("!canEditComment && existing?.authorKind === 'user'");
     expect(component).toContain("t('comment.sharePageCommentReadOnly')");
-    expect(declarations('.comment-popover-readonly-note')).toMatchObject({ color: '#888888', 'font-size': '11px' });
+    expect(declarations('.comment-popover-readonly-note')).toMatchObject({ color: 'light-dark(#888888, var(--text-muted))', 'font-size': '11px' });
     expect(declarations('.comment-popover-composer')).toMatchObject({ display: 'flex', overflow: 'hidden' });
     expect(declarations('.comment-popover-body')).toMatchObject({ overflow: 'auto', 'min-height': '0' });
     expect(declarations('.comment-popover-composer .comment-popover-actions')).toMatchObject({ flex: '0 0 auto' });

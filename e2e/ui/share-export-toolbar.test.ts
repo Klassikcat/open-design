@@ -12,6 +12,7 @@ for (const theme of ['light', 'dark', 'system-light', 'system-dark'] as const) {
   test(`[P1] OPEND-3580 Owner toolbar hierarchy and B menu intents · ${theme}`, async ({ page }, testInfo) => {
     await page.emulateMedia({ colorScheme: theme.endsWith('dark') ? 'dark' : 'light' });
     await page.addInitScript(selectedTheme => {
+      if (window.top !== window) return;
       localStorage.setItem('open-design:locale', 'en');
       localStorage.setItem('open-design:locale-source', 'manual');
       const config = JSON.parse(localStorage.getItem('open-design:config') || '{}');
@@ -44,9 +45,11 @@ for (const theme of ['light', 'dark', 'system-light', 'system-dark'] as const) {
     const shareButton = toolbar.getByRole('button', { name: 'Share', exact: true });
     await expect(exportButton).toBeVisible({ timeout: T.long });
     await expect(shareButton).toBeEnabled();
-    // This baseline ships light-only; legacy dark/system preferences must
-    // normalize to light. Do not manufacture a dark product with DOM patches.
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    const root = page.locator('html');
+    if (theme.startsWith('system-')) await expect(root).not.toHaveAttribute('data-theme');
+    else await expect(root).toHaveAttribute('data-theme', theme);
+    const dark = theme.endsWith('dark');
+    await expect(root).toHaveCSS('--bg', dark ? '#202020' : '#fff');
 
     const capture = async (state: string) => {
       const computed = await toolbar.locator('button.chrome-action-unified').evaluateAll(buttons => buttons.map(button => {
@@ -80,10 +83,12 @@ for (const theme of ['light', 'dark', 'system-light', 'system-dark'] as const) {
     // Soft visual checks retain the baseline's hover/focus/menu witnesses even
     // when its hierarchy is wrong; interaction failures still stop the test.
     expect.soft(idle.find(button => button.label === 'Export')).toMatchObject({
-      background: 'rgb(242, 242, 243)', color: 'rgb(85, 85, 85)', height: 30, radius: '7px',
+      background: dark ? 'rgb(73, 73, 73)' : 'rgb(242, 242, 243)',
+      color: dark ? 'rgb(237, 237, 237)' : 'rgb(85, 85, 85)', height: 30, radius: '7px',
     });
     expect.soft(idle.find(button => button.label === 'Share')).toMatchObject({
-      background: 'rgb(36, 36, 36)', color: 'rgb(255, 255, 255)', height: 30, radius: '7px',
+      background: dark ? 'rgb(250, 250, 250)' : 'rgb(36, 36, 36)',
+      color: dark ? 'rgb(32, 32, 32)' : 'rgb(255, 255, 255)', height: 30, radius: '7px',
     });
     for (const button of [exportButton, shareButton]) {
       const background = await button.evaluate(node => getComputedStyle(node).backgroundColor);
@@ -110,6 +115,9 @@ for (const theme of ['light', 'dark', 'system-light', 'system-dark'] as const) {
     await expect(exportButton).toHaveAttribute('aria-expanded', 'false');
     await expect(shareButton).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('.share-menu-popover.chrome-unified-popover--share[role="menu"]')).toBeVisible();
+    await expect(page.getByText('Link access', { exact: true })).toHaveCSS(
+      'color', dark ? 'rgb(237, 237, 237)' : 'rgb(51, 51, 51)',
+    );
     await capture('Share-open');
     await shareButton.click();
     await expect(shareButton).toHaveAttribute('aria-expanded', 'false');

@@ -70,7 +70,7 @@ describe('S1 first-publish visual seam', () => {
     const values: Record<string, string> = {};
     css.walkRules('p.publishHint', rule => { rule.walkDecls(decl => { values[decl.prop] = decl.value; }); });
     // color now reads from share-tokens.css (item 5); still #999999 there.
-    expect(values).toMatchObject({ margin: '0', color: '#999999', 'font-size': '10.5px', 'line-height': '17px' });
+    expect(values).toMatchObject({ margin: '0', color: 'light-dark(#999999, var(--text-soft))', 'font-size': '10.5px', 'line-height': '17px' });
   });
   it.each([0, 0.45, 0.9])('integrates progress %s into the busy control without changing its value', (publishProgress) => {
     const input = firstProps({ publishingPublicFile: true, publishProgress });
@@ -101,7 +101,7 @@ describe('S1 first-publish visual seam', () => {
     });
     expect(values).toMatchObject({
       width: '360px', 'max-width': 'calc(100vw - 32px)', padding: '16px 20px', gap: '12px', 'font-weight': '400',
-      border: '1px solid #00000008', 'border-radius': '12px', background: '#FFFFFF',
+      border: '1px solid light-dark(#00000008, var(--border-soft))', 'border-radius': '12px', background: 'var(--bg)',
       'box-shadow': '0 8px 28px #00000010, 0 2px 6px #00000006',
     });
     const { container } = render(<ShareTab {...firstProps()} />);

@@ -469,12 +469,13 @@ describe('② 当前这一步 / 收起药丸的墨色 —— 稿子 `--plan-curr
     );
   });
 
-  it('② 那枚别名在亮暗两个作用域里都是稿子的字面 #353535', () => {
+  it('② 亮暗两个作用域共用选中项墨色，亮色仍为稿子的 #353535', () => {
     const decls = [...SEAM.matchAll(new RegExp(`${PLAN_CURRENT_ALIAS}:\\s*([^;]+);`, 'g'))].map(
       (m) => m[1]!.trim().toLowerCase(),
     );
     expect(decls.length, '接缝里没有两处声明(亮 + 暗各一次)').toBe(2);
-    for (const value of decls) expect(value).toBe(DRAFT.planCurrent);
+    for (const value of decls) expect(value).toBe('var(--select-ink)');
+    expect(TOKENS['--select-ink']).toBe(DRAFT.planCurrent);
   });
 
   it('反向对照:非当前的那几步一格没动,仍是 --chat-text-soft,且它就是稿子的 #848484', () => {

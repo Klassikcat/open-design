@@ -5433,14 +5433,26 @@ describe('SettingsDialog notifications interactions', () => {
   });
 });
 
-// Was 'SettingsDialog appearance interactions'. The eight theme/accent cases
-// this block opened with are retired: the product removed theme selection
-// outright ("主题设置不要了，因为 workspace 功能不支持暗色主题，要干掉"), which
-// also formally overturns the NON-ALIGNMENT #9 note that had argued for keeping
-// the segmented control as the last "follow system" entry point. The document
-// theme/accent teardown went with them — nothing here writes those any more.
-// What survives is the AMR draft-reconciliation coverage that merely happened
-// to live in this block.
+describe('SettingsDialog appearance', () => {
+  afterEach(() => {
+    cleanup();
+    document.documentElement.removeAttribute('data-theme');
+  });
+
+  it('previews and saves a localized theme selection in General', async () => {
+    const { onPersist, unmount } = renderSettingsDialog({ theme: 'light' }, {
+      initialSection: 'general', locale: 'ko',
+    });
+    const picker = screen.getByRole('combobox', { name: '화면 모드' });
+    expect(within(picker).getByRole('option', { name: '시스템' })).toBeTruthy();
+    fireEvent.change(picker, { target: { value: 'dark' } });
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    await waitFor(() => expect(onPersist.mock.calls.at(-1)?.[0].theme).toBe('dark'));
+    unmount();
+    expect(document.documentElement.dataset.theme).toBe('dark');
+  });
+});
+
 describe('SettingsDialog draft reconciliation', () => {
   afterEach(() => {
     cleanup();
@@ -5506,10 +5518,7 @@ describe('SettingsDialog draft reconciliation', () => {
       />,
     );
 
-    // Any committed edit will do — this test is about what the draft carries
-    // when it autosaves, not about which control fired it. It used to ride the
-    // Appearance theme control; with theme selection removed, the notifications
-    // completion-sound toggle is the equivalent one-click persisted edit.
+    // Any committed edit will do — this test is about what the draft carries.
     fireEvent.click(
       within(screen.getByRole('group', { name: 'Completion sound' })).getByRole('button', {
         name: 'inactive',
@@ -6605,9 +6614,6 @@ describe('SettingsDialog about interactions', () => {
     expect(onPersist).not.toHaveBeenCalled();
 
     // Concurrent persisted edit while the silent-update request is in flight.
-    // The invariant under test is the autosave bookkeeping, not the field that
-    // carries it — theme selection was the old vehicle and is gone, so this
-    // reaches for the notifications completion-sound toggle instead.
     fireEvent.click(screen.getByRole('button', { name: /General/i }));
     fireEvent.click(
       within(screen.getByRole('group', { name: 'Completion sound' })).getByRole('button', {

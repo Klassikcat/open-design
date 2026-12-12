@@ -820,7 +820,7 @@
   appearance: none;
   border: 1px solid var(--accent);
   background: var(--accent);
-  color: white;
+  color: var(--accent-contrast);
   padding: 6px 14px;
   border-radius: var(--radius-sm, 6px);
   font-size: 13px;
@@ -1504,28 +1504,28 @@
 }
 .plugin-details-modal__badge.is-required {
   background: rgba(200, 60, 60, 0.1);
-  color: rgb(160, 40, 40);
+  color: light-dark(rgb(160, 40, 40), #ffaaa7);
 }
 .plugin-details-modal__badge.is-type {
   background: rgba(0, 120, 200, 0.08);
-  color: rgb(0, 100, 170);
+  color: light-dark(rgb(0, 100, 170), var(--tag-web-clone-ink));
 }
 .plugin-details-modal__badge.is-primary {
   background: rgba(0, 160, 80, 0.1);
-  color: rgb(0, 110, 60);
+  color: light-dark(rgb(0, 110, 60), var(--brand-ink));
   margin-left: 6px;
 }
 .plugin-details-modal__badge.is-repeat {
   background: rgba(120, 80, 200, 0.1);
-  color: rgb(90, 60, 160);
+  color: light-dark(rgb(90, 60, 160), var(--tag-live-artifact-ink));
 }
 .plugin-details-modal__badge.is-failure {
   background: rgba(200, 120, 0, 0.1);
-  color: rgb(160, 90, 0);
+  color: light-dark(rgb(160, 90, 0), var(--tag-slide-ink));
 }
 .plugin-details-modal__badge.is-required {
   background: rgba(200, 60, 60, 0.1);
-  color: rgb(160, 40, 40);
+  color: light-dark(rgb(160, 40, 40), #ffaaa7);
 }
 .plugin-details-modal__badge.is-optional {
   background: var(--bg-subtle);
@@ -1830,7 +1830,7 @@
 }
 .plugin-details-modal__atom.is-cap {
   background: rgba(120, 80, 200, 0.06);
-  color: rgb(90, 60, 160);
+  color: light-dark(rgb(90, 60, 160), var(--tag-live-artifact-ink));
   border-color: rgba(120, 80, 200, 0.18);
 }
 .plugin-details-modal__caps {
@@ -2031,7 +2031,7 @@
   gap: 6px;
   border: 1px solid var(--accent);
   background: var(--accent);
-  color: white;
+  color: var(--accent-contrast);
   padding: 7px 16px;
   border-radius: var(--radius-sm, 6px);
   font-size: 13px;

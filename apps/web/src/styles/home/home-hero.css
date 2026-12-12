@@ -2956,14 +2956,14 @@
 .home-hero-confirm__primary {
   border: 1px solid var(--accent);
   background: var(--accent);
-  color: white;
+  color: var(--accent-contrast);
 }
 .home-hero-confirm__secondary:hover {
   border-color: var(--border-strong);
 }
 .home-hero-confirm__primary:hover {
   background: var(--accent-strong);
-  color: white;
+  color: var(--accent-contrast);
 }
 
 .home-hero__prompt-examples {

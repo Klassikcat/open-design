@@ -6,12 +6,12 @@
 
 .signInAction :global(.onboarding-cloud__primary) {
   margin-top: 0;
-  background: #202020;
-  color: #fff;
+  background: var(--text-strong);
+  color: var(--bg);
 }
 .signInAction :global(.onboarding-cloud__primary:disabled) {
-  background: #f5f5f5;
-  color: #dcdcdc;
+  background: light-dark(#f5f5f5, var(--bg-subtle));
+  color: light-dark(#dcdcdc, var(--text-soft));
   opacity: 1;
   cursor: default;
 }

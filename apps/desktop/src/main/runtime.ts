@@ -3,6 +3,7 @@ import { attachDisplayRefresh } from "./display-refresh.js";
 import { reportDesktopObservabilityEvent } from "./observability.js";
 import { execFile } from "node:child_process";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
 import { appendFile, mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { release } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -295,7 +296,7 @@ export function isRendererFailureHttpStatus(httpResponseCode: number): boolean {
 
 const PENDING_POLL_MS = 120;
 const RUNNING_POLL_MS = 2000;
-// Minimum time the light splash window stays on screen before we reveal the main
+// Minimum time the splash window stays on screen before we reveal the main
 // window. It is sized so the pixel-scan wordmark's first entrance sweep (2.6s,
 // see `splash-pixel-scan.ts`) is well under way before the hand-off. The splash
 // is shown immediately and in parallel with the daemon/web boot (see the
@@ -940,12 +941,15 @@ const MAC_WINDOW_CHROME_CSS = `
   }
 `;
 
-// Light-background startup splash shown while the web runtime boots. It runs the
+// Themed startup splash shown while the web runtime boots. It runs the
 // Home hero's pixel-scan wordmark — the same shader, ported to plain WebGL and
 // inlined (logo art included) because the splash is up before any HTTP origin
 // exists (see `splash-pixel-scan.ts`). The sweep LOOPS: boots vary from two
 // seconds to a cold minute, and a clip that plays once leaves the rest of that
 // wait on a frozen frame.
+const SPLASH_LIGHT = "#f2f4f5";
+const SPLASH_DARK = "#202020";
+
 function createPendingHtml(): string {
   const start = splashStagePayload("starting");
   const initialPct = Math.max(0, Math.min(100, Math.round((start.step / start.total) * 100)));
@@ -957,7 +961,9 @@ function createPendingHtml(): string {
     <style>
       html,
       body {
-        background: #f2f4f5;
+        background: light-dark(${SPLASH_LIGHT}, ${SPLASH_DARK});
+        color-scheme: light dark;
+        --stage-ink: light-dark(#626b72, #d6d6d6);
         height: 100%;
         margin: 0;
         overflow: hidden;
@@ -968,9 +974,13 @@ function createPendingHtml(): string {
         justify-content: center;
       }
 ${SPLASH_PIXEL_SCAN_STYLE}
+      @media (prefers-color-scheme: dark) {
+        /* Lift the near-black wordmark, keeping the green sweep green. */
+        #splash-logo { filter: invert(1) hue-rotate(180deg); }
+      }
       .boot-stage {
         bottom: 56px;
-        color: #7a838a;
+        color: var(--stage-ink);
         font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
         font-size: 13px;
         left: 0;
@@ -986,12 +996,12 @@ ${SPLASH_PIXEL_SCAN_STYLE}
         transition-duration: 140ms;
       }
       .boot-stage-step {
-        color: #9aa2a8;
+        color: light-dark(#68727a, #bdbdbd);
         font-variant-numeric: tabular-nums;
         margin-right: 7px;
       }
       .boot-progress {
-        background: rgba(122, 131, 138, 0.18);
+        background: color-mix(in srgb, var(--stage-ink) 20%, transparent);
         border-radius: 999px;
         bottom: 84px;
         height: 3px;
@@ -1002,7 +1012,7 @@ ${SPLASH_PIXEL_SCAN_STYLE}
         width: 200px;
       }
       .boot-progress-fill {
-        background: #7a838a;
+        background: var(--stage-ink);
         border-radius: 999px;
         height: 100%;
         transition: width 320ms cubic-bezier(0.23, 1, 0.32, 1);
@@ -1492,24 +1502,23 @@ export type SplashWindowHandle = {
   window: BrowserWindow;
 };
 
-/**
- * Pin Electron's native appearance to light.
- *
- * The app has one theme now, so `themeSource` is not a preference to sync — it
- * is a constant. Leaving it at Electron's `system` default lets a dark-mode OS
- * colour everything the web layer does not own: the macOS vibrancy glass
- * (`vibrancy: "under-window"`), native menus and dialogs, and the renderer's
- * own `prefers-color-scheme` before `data-theme` is stamped.
- *
- * Idempotent, so both the splash path and the `od:appearance:set-theme` handler
- * can call it.
- */
-export function pinNativeAppearanceToLight(): void {
-  nativeTheme.themeSource = "light";
+// The splash precedes both the daemon and the renderer's localStorage.
+function splashThemePath(): string {
+  return join(app.getPath("userData"), "splash-theme");
+}
+
+function readSplashTheme(): "light" | "dark" | "system" {
+  try {
+    const value = readFileSync(splashThemePath(), "utf8");
+    if (value === "dark" || value === "system") return value;
+  } catch {
+    // First launch or an unavailable desktop profile.
+  }
+  return "light";
 }
 
 /**
- * Create and immediately show the light brand-splash window. The packaged entry
+ * Create and immediately show the brand-splash window. The packaged entry
  * calls this BEFORE awaiting the daemon/web sidecars so the animation masks the
  * whole cold boot (no black no-window gap); the desktop runtime then adopts it
  * via `DesktopRuntimeOptions.splashWindow` + `splashStartedAt` and closes it
@@ -1517,17 +1526,13 @@ export function pinNativeAppearanceToLight(): void {
  * + matching size so the reveal swap reads as a single window, never a flash.
  */
 export function createSplashWindow(): SplashWindowHandle {
-  // OpenDesign ships light-only (the theme setting was removed), so pin the
-  // native appearance before the first window exists. Electron defaults
-  // `themeSource` to `system`, which paints the macOS vibrancy glass and the
-  // native chrome dark on a dark-mode Mac — visible on the splash and again in
-  // the gap before the renderer's `od:appearance:set-theme` lands.
-  pinNativeAppearanceToLight();
+  nativeTheme.themeSource = readSplashTheme();
+  const backgroundColor = nativeTheme.shouldUseDarkColors ? SPLASH_DARK : SPLASH_LIGHT;
   // Stamp creation time at the instant the window appears (see SplashWindowHandle).
   const startedAt = Date.now();
   const splash = new BrowserWindow({
     autoHideMenuBar: true,
-    backgroundColor: "#f2f4f5",
+    backgroundColor,
     frame: false,
     height: 900,
     resizable: false,
@@ -2649,10 +2654,14 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions): Prom
     // (vibrancy: under-window) draws its glass in the SYSTEM appearance by
     // default, so a light app over a dark OS sat on dark glass and read as a
     // muddy gray (#94); forcing the native theme keeps the glass material in
-    // step with the app's tokens. The host protocol still carries all three
-    // values as generic infrastructure, but the app ships light-only, so this
-    // is the same value `pinNativeAppearanceToLight` already set at startup.
+    // step with the app's tokens, including live system appearance changes.
+    if (nativeTheme.themeSource === theme) return;
     nativeTheme.themeSource = theme;
+    try {
+      writeFileSync(splashThemePath(), theme, { mode: 0o600 });
+    } catch {
+      // A read-only profile must not block the live theme change.
+    }
   });
 
   ipcMain.removeHandler('od:print-pdf');
@@ -2808,7 +2817,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions): Prom
     void persistRendererEntry(entry);
   });
 
-  // The splash window carries the light brand animation. In packaged builds the
+  // The splash window carries the brand animation. In packaged builds the
   // entry hands us one it created BEFORE the sidecars booted (so it overlaps the
   // whole cold start); otherwise we create our own. The main window above stays
   // hidden behind it until the real app has mounted.
@@ -2886,7 +2895,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions): Prom
 
   // Hold the splash until BOTH (a) the web bundle reports it has mounted — it
   // sets `data-od-app-mounted="1"` on first paint of the real UI — so we never
-  // reveal the web's own dark "Loading OpenDesign…" shell, and (b) the splash
+  // reveal the web loading shell, and (b) the splash
   // has been up at least MIN_SPLASH_MS so the brand clip plays through. A hard
   // ceiling guarantees the user is never stranded on the splash if the mount
   // signal never arrives.

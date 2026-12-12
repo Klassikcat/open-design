@@ -254,8 +254,8 @@ describe('S3/S4/S4-C copy-button rendering seam', () => {
     // token stylesheet instead of being repeated here; see share-tokens.css
     // for their resolved values (still 32px / #E5E5E5 / 6px / #666666).
     expect(values).toMatchObject({
-      height: '32px', padding: '0 9px 0 29px', border: '1px solid #E5E5E5',
-      'border-radius': '6px', background: '#FFFFFF', color: '#666666',
+      height: '32px', padding: '0 9px 0 29px', border: '1px solid light-dark(#E5E5E5, var(--border))',
+      'border-radius': '6px', background: 'var(--bg)', color: 'light-dark(#666666, var(--text-muted))',
       'font-size': '11px', 'line-height': '30px', 'user-select': 'text',
       'white-space': 'nowrap', 'text-overflow': 'ellipsis',
     });
