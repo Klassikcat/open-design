@@ -9,9 +9,9 @@ export type SidecarLifecycleLockOptions = Readonly<{
 }>;
 
 /**
- * Serialize one Windows lifecycle resource set across independent clients.
+ * Serialize one Windows or Linux lifecycle resource set across independent clients.
  *
- * The named pipe is an ephemeral kernel lock, not a second resource identity:
+ * The named pipe or Linux abstract socket is an ephemeral kernel lock, not a second resource identity:
  * callers still declare the exact five-field stamps they intend to coordinate.
  */
 export async function withSidecarLifecycleLock<T>(
@@ -20,9 +20,9 @@ export async function withSidecarLifecycleLock<T>(
   options: SidecarLifecycleLockOptions = {},
 ): Promise<T> {
   if (stampInputs.length === 0) return await operation();
-  if (process.platform !== "win32") return await operation();
+  if (process.platform !== "win32" && process.platform !== "linux") return await operation();
 
-  const lockPath = resolveWindowsLifecycleLockPath(stampInputs);
+  const lockPath = resolveLifecycleLockPath(stampInputs);
   const timeoutMs = normalizeTimeoutMs(options.timeoutMs);
   const deadline = Date.now() + timeoutMs;
   let server: Server | null = null;
@@ -42,14 +42,15 @@ export async function withSidecarLifecycleLock<T>(
   }
 }
 
-function resolveWindowsLifecycleLockPath(stampInputs: readonly SidecarStamp[]): string {
-  const principal = (() => {
+function resolveLifecycleLockPath(stampInputs: readonly SidecarStamp[]): string {
+  const principal = process.platform === "linux" ? String(process.getuid?.()) : (() => {
     try { return userInfo().username; } catch { return process.env.USERNAME ?? "unknown"; }
   })();
   const resourceSet = [...new Set(stampInputs.map((stamp) => sidecarStampKey(normalizeSidecarStamp(stamp))))]
     .sort()
     .join("\n---\n");
   const digest = createHash("sha256").update(`${principal}\n${resourceSet}`).digest("hex").slice(0, 32);
+  if (process.platform === "linux") return `\0od-lifecycle-${digest}`;
   return `\\\\.\\pipe\\open-design-sidecar-lifecycle-${digest}`;
 }
 

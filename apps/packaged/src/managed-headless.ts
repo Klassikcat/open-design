@@ -41,14 +41,38 @@ export function isPackagedManagedLaunch(
 /**
  * macOS routes Dock/Finder/`open -a` to an already running instance of the
  * same app instead of starting a launcher, so a windowless headless runtime
- * must be able to become the desktop itself. Other platforms start a new
- * launcher, which already replaces a headless owner, and keep the legacy path.
+ * must be able to become the desktop itself. Linux AppImage shares this path
+ * so opening a window never replaces a running MCP daemon.
  */
 export function supportsDeferredHeadlessDesktop(
   request: PackagedHeadlessRequest,
   platform: NodeJS.Platform = process.platform,
 ): boolean {
-  return platform === "darwin" && request.headless && request.mcpInstallAgent == null;
+  return request.headless && (platform === "linux" || (platform === "darwin" && request.mcpInstallAgent == null));
+}
+
+/** An explicit Quit still exits immediately. Only a windowless owner can time out. */
+export function createBackgroundIdleTimer(
+  readIdleMs: () => Promise<number | undefined>,
+  stop: () => void,
+  timeoutMs = 30 * 60_000,
+): (background: boolean) => void {
+  let timer: NodeJS.Timeout | undefined;
+  const schedule = (delay: number) => {
+    const pending = setTimeout(async () => {
+      const idle = await readIdleMs().catch(() => undefined);
+      if (timer !== pending) return; // Reopened or quit while checking the daemon.
+      if (idle != null && idle >= timeoutMs) stop();
+      else schedule(60_000);
+    }, delay);
+    timer = pending;
+    timer.unref();
+  };
+  return (background) => {
+    clearTimeout(timer);
+    timer = undefined;
+    if (background) schedule(timeoutMs);
+  };
 }
 
 type DesktopIntentEvent = "activate" | "did-become-active" | "open-url";

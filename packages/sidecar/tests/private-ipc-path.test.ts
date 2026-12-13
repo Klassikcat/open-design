@@ -72,10 +72,12 @@ describe('private sidecar IPC paths', () => {
     expect(resolvePrivateIpcPath(stamp, 'darwin')).not.toBe(endpoint);
   });
 
-  it('preserves Linux socket paths', () => {
-    vi.mocked(tmpdir).mockReturnValue('/var/tmp');
-
-    expect(dirname(resolvePrivateIpcPath(stamp, 'linux'))).toBe(join('/var/tmp', 'od-sidecar-555566986'));
+  it('uses the same Linux endpoint for desktop and per-agent temporary directories', () => {
+    vi.mocked(tmpdir).mockReturnValue('/tmp');
+    const endpoint = resolvePrivateIpcPath(stamp, 'linux');
+    vi.mocked(tmpdir).mockReturnValue('/tmp/agent-session');
+    expect(resolvePrivateIpcPath(stamp, 'linux')).toBe(endpoint);
+    expect(dirname(endpoint)).toBe(join('/tmp', 'od-sidecar-555566986'));
   });
 
   it('keeps Windows named pipes independent of the temporary directory', () => {

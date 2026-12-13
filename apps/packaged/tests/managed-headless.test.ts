@@ -41,11 +41,12 @@ describe("managed outer signal", () => {
     expect(isPackagedManagedLaunch({ payloadDesktopProcess: false, source: "current-package" }, {}, "linux")).toBe(false);
   });
 
-  it("defers the headless desktop only on macOS and never for MCP installation", () => {
+  it("shares the Linux owner even for MCP installation and preserves the macOS exception", () => {
     const headless = { headless: true, mcpInstallAgent: null };
     expect(supportsDeferredHeadlessDesktop(headless, "darwin")).toBe(true);
     expect(supportsDeferredHeadlessDesktop(headless, "win32")).toBe(false);
-    expect(supportsDeferredHeadlessDesktop(headless, "linux")).toBe(false);
+    expect(supportsDeferredHeadlessDesktop(headless, "linux")).toBe(true);
+    expect(supportsDeferredHeadlessDesktop({ headless: true, mcpInstallAgent: "codex" }, "linux")).toBe(true);
     expect(supportsDeferredHeadlessDesktop({ headless: true, mcpInstallAgent: "codex" }, "darwin")).toBe(false);
     expect(supportsDeferredHeadlessDesktop({ headless: false, mcpInstallAgent: null }, "darwin")).toBe(false);
   });

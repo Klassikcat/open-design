@@ -6,6 +6,7 @@ type StartedServer = {
   server: Server;
   url: string;
   shutdown?: () => Promise<void>;
+  hasActiveWork?: () => boolean;
 };
 
 export type StartedDaemonRuntime = StartedServer & {

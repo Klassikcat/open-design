@@ -199,11 +199,13 @@ async function fetchOdTargetOnce(
     else request.signal.addEventListener("abort", abortUpstream, { once: true });
   }
   let upstream: Response;
+  const headers = new Headers(request.headers);
+  if (process.platform === "linux") headers.set("x-od-desktop-proxy", "1");
   try {
     upstream = await fetchImpl(
       new Request(target, {
         method: request.method,
-        headers: request.headers,
+        headers,
         body: request.body,
         // @ts-expect-error -- duplex is required by undici/net.fetch for
         // streaming request bodies and absent from the lib.dom Request typings.

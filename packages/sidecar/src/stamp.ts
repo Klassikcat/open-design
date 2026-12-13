@@ -168,7 +168,9 @@ export function resolvePrivateIpcPath(stamp: SidecarStamp, platform: NodeJS.Plat
     : String(process.getuid?.() ?? process.env.USER ?? "unknown");
   const digest = createHash("sha256").update(`${principal}\n${sidecarStampKey(stamp)}`).digest("hex").slice(0, 32);
   if (platform === "win32") return `\\\\.\\pipe\\open-design-sidecar-${digest}`;
-  const endpoint = join(tmpdir(), `od-sidecar-${principal}`, `${digest}.sock`);
+  // Linux agents often inherit a private TMPDIR. Discovery and generation
+  // fencing must agree with the desktop even when that directory changes.
+  const endpoint = join(platform === "linux" ? "/tmp" : tmpdir(), `od-sidecar-${principal}`, `${digest}.sock`);
   // macOS sun_path allows 103 path bytes plus a null terminator.
   return platform === 'darwin' && Buffer.byteLength(endpoint) > 103
     ? join('/tmp', `od-sidecar-${principal}`, `${digest}.sock`)

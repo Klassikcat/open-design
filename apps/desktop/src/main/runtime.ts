@@ -387,6 +387,7 @@ export type DesktopStatusSnapshot = {
   updatedAt?: string;
   url?: string | null;
   windowVisible?: boolean;
+  restorable?: boolean;
 };
 
 export type DesktopRuntime = {
@@ -460,6 +461,7 @@ export type DesktopRuntimeOptions = {
    */
   rendererLogPath?: string | null;
   requestQuit?: () => void;
+  onBackgroundChange?: (background: boolean) => void;
   onMainWindowReady?: () => void;
   /**
    * Optional pre-created splash window. The packaged entry creates the splash
@@ -2767,6 +2769,16 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions): Prom
       });
     });
   } else {
+    const onBackgroundChange = options.onBackgroundChange;
+    if (onBackgroundChange) {
+      window.on("close", (event) => {
+        if (stopped) return;
+        event.preventDefault();
+        window.hide();
+        onBackgroundChange(true);
+      });
+      window.on("show", () => onBackgroundChange(false));
+    }
     attachNonDarwinMainWindowCloseShutdown(window, {
       isStopped: () => stopped,
       requestQuit: options.requestQuit,
@@ -3174,6 +3186,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions): Prom
         updatedAt: new Date().toISOString(),
         url: resolveDesktopStatusUrl(currentUrl, pendingUrl),
         windowVisible: !window.isDestroyed() && window.isVisible(),
+        ...(options.onBackgroundChange ? { restorable: !window.isDestroyed() } : {}),
       };
     },
   };

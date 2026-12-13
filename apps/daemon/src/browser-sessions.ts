@@ -177,7 +177,7 @@ export function createBrowserSessionService() {
     await Promise.all([...sessions.keys()].map((id) => close(id)));
   };
 
-  return { create, close, shutdownActive };
+  return { create, close, shutdownActive, hasActive: () => sessions.size > 0 };
 }
 
 export type BrowserSessionService = ReturnType<typeof createBrowserSessionService>;

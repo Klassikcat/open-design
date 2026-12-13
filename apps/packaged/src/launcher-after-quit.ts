@@ -302,15 +302,24 @@ export async function inspectExistingDesktopForLauncher(
     return { action: "continue", reason: "superseded-version" };
   }
 
-  if (status.windowVisible === false && status.restorable === true && stamp.mode !== HEADLESS_SIDECAR_MODE) {
-    // A managed headless owner becomes the desktop in place: its daemon, port
-    // and MCP clients stay. Fall back to replacing it if it cannot be reached.
+  // A background client needs only the healthy service, never a focus change.
+  if (stamp.mode === HEADLESS_SIDECAR_MODE) {
+    await writeLauncherAfterQuitLog(
+      options.paths,
+      `inspect-found-existing namespace=${namespace} action=reuse reason=existing-headless pid=${status.pid ?? "unknown"}`,
+    );
+    return { action: "exit", reason: "existing-headless" };
+  }
+  if (status.windowVisible === false && status.restorable === true) {
+    // Loading a cold renderer from a mounted AppImage can block SHOW for seconds.
+    // A missed window deadline must not interrupt the shared daemon's clients.
+    const shared = inspectedStamp.mode === SIDECAR_MODES.RUNTIME;
     try {
       await invoke(
         inspectedStamp,
         SIDECAR_MESSAGES.SHOW,
         options.deeplinkUrl == null ? {} : { deeplinkUrl: options.deeplinkUrl },
-        { timeoutMs: 800 },
+        { timeoutMs: shared ? 30_000 : 800 },
       );
       await writeLauncherAfterQuitLog(options.paths, `inspect-found-existing namespace=${namespace} action=restore reason=restorable-headless`);
       return { action: "exit", reason: "existing-focused" };
@@ -319,17 +328,11 @@ export async function inspectExistingDesktopForLauncher(
         options.paths,
         `inspect-found-existing namespace=${namespace} restore=failed error=${error instanceof Error ? error.message : String(error)}`,
       );
+      if (shared) return { action: "exit", reason: "existing-focus-failed" };
     }
   }
   if (status.windowVisible === false) {
     const pid = typeof status.pid === "number" ? status.pid : null;
-    if (stamp.mode === HEADLESS_SIDECAR_MODE && inspectedStamp.mode === HEADLESS_SIDECAR_MODE) {
-      await writeLauncherAfterQuitLog(
-        options.paths,
-        `inspect-found-existing namespace=${namespace} action=reuse reason=existing-headless pid=${pid ?? "unknown"}`,
-      );
-      return { action: "exit", reason: "existing-headless" };
-    }
     await writeLauncherAfterQuitLog(
       options.paths,
       `inspect-found-existing namespace=${namespace} action=restart reason=headless-owner pid=${pid ?? "unknown"}`,

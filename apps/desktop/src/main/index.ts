@@ -218,6 +218,7 @@ export type DesktopMainOptions = {
   /** Prevent packaged renderer traffic from reaching sidecars as they retire. */
   quiesceRendererTransport?: () => void | Promise<void>;
   onExternalShow?: () => void | Promise<void>;
+  onBackgroundChange?: (background: boolean) => void;
   discoverWebUrl: () => Promise<string | null>;
   /**
    * Round-7 (lefarcen P2 @ runtime.ts:336): packaged builds report the
@@ -1140,6 +1141,7 @@ async function runDesktopMainWithTiming(
     },
     onUpdateMenuLabels: menuController.setUpdateLabels,
     requestQuit: shutdownAndExit,
+    onBackgroundChange: options.onBackgroundChange,
     onMainWindowReady: () => {
       startupTiming.mark("window_revealed");
       void recordIncomingUpdateLifecycle({ root: options.update?.installerObservationRoot, namespace: updater.config.namespace ?? "default", channel: updater.config.channel, version: updater.config.currentVersion }, { stage: "desktop_ready", outcome: "completed" });

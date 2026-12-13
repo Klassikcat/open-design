@@ -281,7 +281,7 @@ export async function runPackagedHeadless(
 
 }
 
-async function installCodexMcp(daemonUrl: string | null): Promise<void> {
+export async function installCodexMcp(daemonUrl: string | null): Promise<void> {
   if (daemonUrl == null || daemonUrl.length === 0) {
     throw new Error("daemon sidecar failed to produce a URL for MCP install");
   }

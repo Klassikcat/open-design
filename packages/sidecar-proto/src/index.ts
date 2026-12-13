@@ -174,6 +174,8 @@ export class SidecarContractError extends Error {
 export type ServiceRuntimeState = "idle" | "running" | "starting" | "stopped" | "unknown";
 
 export type DaemonStatusSnapshot = {
+  /** Time without external requests or active work, for background retirement. */
+  idleForMs?: number;
   pid?: number | null;
   state: ServiceRuntimeState;
   trustedWebOriginPort?: number | null;

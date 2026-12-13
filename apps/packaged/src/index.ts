@@ -4,6 +4,7 @@ import {
   SIDECAR_MODES,
   SIDECAR_SOURCES,
   type SidecarSource,
+  type DaemonStatusSnapshot,
 } from "@open-design/sidecar-proto";
 import {
   readLauncherHost,
@@ -19,6 +20,7 @@ import {
   registerSidecarProcess,
   resolveSidecarLauncherExitCode,
   SidecarFactory,
+  withSidecarLifecycleLock,
   type SidecarClient,
   type SidecarRuntimeContext,
   type SidecarStamp,
@@ -44,6 +46,7 @@ import {
   discoverPackagedDownloadAttribution,
 } from "./download-attribution.js";
 import {
+  installCodexMcp,
   parsePackagedHeadlessRequest,
   resolvePackagedMcpBootstrapLaunch,
   runPackagedMcpActionAgainstExistingDaemon,
@@ -72,6 +75,7 @@ import {
 import { resolvePackagedNamespacePaths } from "./paths.js";
 import { createObsoleteInstalledOuterRetirement } from "./obsolete-installed-outer.js";
 import {
+  createBackgroundIdleTimer,
   createDeferredDesktopController,
   isPackagedManagedLaunch,
   isPackagedPayloadDelegation,
@@ -186,20 +190,6 @@ async function main(): Promise<void> {
     namespace,
     source: convergedArgvStamp?.source ?? SIDECAR_SOURCES.PACKAGED,
   };
-  if (await runPackagedMcpActionAgainstExistingDaemon(headlessRequest, launchStamp)) {
-    app.exit(0);
-    return;
-  }
-  if (headlessRequest.mcpInstallAgent != null) {
-    const existingOwner = await findExistingPackagedDesktopOwner(launchStamp, {
-      modes: [SIDECAR_MODES.RUNTIME, "headless"],
-    });
-    if (existingOwner != null) {
-      throw new Error(
-        `Cannot install MCP while the existing ${existingOwner.stamp.mode} desktop runtime has no healthy daemon. Quit Open Design and retry.`,
-      );
-    }
-  }
   // An updater successor must outlive its predecessor before discovering or
   // bootstrapping a desktop in the same namespace. Otherwise it can focus
   // the quitting predecessor and exit as an ordinary duplicate launch.
@@ -213,41 +203,74 @@ async function main(): Promise<void> {
     app.exit(1);
     return;
   }
-  const oppositeDesktop = await inspectExistingDesktopForLauncher(launchStamp, {
-    deeplinkUrl: findPackagedDeeplinkArg(process.argv),
-    logger: console,
-    modes: [
-      headlessRequest.headless ? SIDECAR_MODES.RUNTIME : "headless",
-      ...(
-        convergedArgvStamp == null || isCurrentSidecarLauncher()
-          ? [launchStamp.mode]
-          : []
-      ),
-    ],
-    paths: initialPaths,
-  });
-  if (exitPackagedLauncherForExistingDesktop(oppositeDesktop, (code) => app.exit(code))) {
-    return;
-  }
   const launcherHost = readLauncherHost();
-  const generationResources = {
-    dataRoot: initialPaths.dataRoot,
-    ownerPid: null,
-    port: 0,
-    runtimeRoot: initialPaths.runtimeRoot,
+  // Linux Electron has one owner. Headless is a launch intent, not a second
+  // service identity: the CLI's registered endpoint must work in either order.
+  const linuxApp = process.platform === "linux" && launchStamp.source === SIDECAR_SOURCES.PACKAGED;
+  const deferredHeadless = (process.platform !== "linux" || linuxApp) && supportsDeferredHeadlessDesktop(headlessRequest);
+  const convergedStamp = linuxApp && deferredHeadless
+    ? { ...launchStamp, mode: SIDECAR_MODES.RUNTIME }
+    : launchStamp;
+
+  const outer = convergedArgvStamp == null || isCurrentSidecarLauncher();
+  const bootstrap = async (): Promise<boolean> => {
+    if (headlessRequest.mcpInstallAgent != null) {
+      if (await runPackagedMcpActionAgainstExistingDaemon(headlessRequest, convergedStamp)
+        || (linuxApp && await runPackagedMcpActionAgainstExistingDaemon(headlessRequest, launchStamp))) {
+        app.exit(0);
+        return true;
+      }
+      const existingOwner = await findExistingPackagedDesktopOwner(launchStamp, {
+        modes: [SIDECAR_MODES.RUNTIME, "headless"],
+      });
+      if (existingOwner != null) {
+        throw new Error(
+          `Cannot install MCP while the existing ${existingOwner.stamp.mode} desktop runtime has no healthy daemon. Quit Open Design and retry.`,
+        );
+      }
+    }
+    const oppositeDesktop = await inspectExistingDesktopForLauncher(launchStamp, {
+      deeplinkUrl: findPackagedDeeplinkArg(process.argv),
+      logger: console,
+      modes: [
+        headlessRequest.headless ? SIDECAR_MODES.RUNTIME : "headless",
+        ...(outer ? [launchStamp.mode] : []),
+      ],
+      paths: initialPaths,
+    });
+    if (exitPackagedLauncherForExistingDesktop(oppositeDesktop, (code) => app.exit(code))) {
+      return true;
+    }
+    const generationResources = {
+      dataRoot: initialPaths.dataRoot,
+      ownerPid: null,
+      port: 0,
+      runtimeRoot: initialPaths.runtimeRoot,
+    };
+    // A launcher-hosted process IS the app for the whole session: adopt it
+    // as the generation target instead of spawning a second process. A deferred
+    // headless (MCP) runtime is adopted too, so restoring its window later happens
+    // in this same LaunchServices process.
+    if (launcherHost != null && (!headlessRequest.headless || deferredHeadless)) {
+      const command = await resolvePackagedElectronNodeCommand();
+      if (command === process.execPath) throw new Error("hosted launcher requires a background Electron helper");
+      await adoptSidecarProcess(convergedStamp, generationResources, { command });
+    } else if (await bootstrapSidecarProcess(convergedStamp, generationResources, {
+      // The owner outlives an agent's temporary directory. Chromium also
+      // creates its own single-instance socket under TMPDIR on Linux.
+      env: linuxApp ? { ...process.env, TMPDIR: "/tmp" } : process.env,
+    })) {
+      app.exit(0);
+      return true;
+    }
+    return false;
   };
-  // A launcher-hosted process IS the app for the whole session: adopt it
-  // as the generation target instead of spawning a second process. A deferred
-  // headless (MCP) runtime is adopted too, so restoring its window later happens
-  // in this same LaunchServices process.
-  if (launcherHost != null && (!headlessRequest.headless || supportsDeferredHeadlessDesktop(headlessRequest))) {
-    const command = await resolvePackagedElectronNodeCommand();
-    if (command === process.execPath) throw new Error("hosted launcher requires a background Electron helper");
-    await adoptSidecarProcess(launchStamp, generationResources, { command });
-  } else if (await bootstrapSidecarProcess(launchStamp, generationResources)) {
-    app.exit(0);
-    return;
-  }
+  // Only the outer launcher locks: it holds the lock until the child is ready.
+  const handled = linuxApp && outer
+    ? await withSidecarLifecycleLock([convergedStamp], bootstrap)
+    : await bootstrap();
+  if (handled) return;
+
   const existingDesktop = await inspectExistingDesktopForLauncher(launchStamp, {
     deeplinkUrl: findPackagedDeeplinkArg(process.argv),
     incomingVersion: namespaceConfig.appVersion,
@@ -257,10 +280,6 @@ async function main(): Promise<void> {
   if (exitPackagedLauncherForExistingDesktop(existingDesktop, (code) => app.exit(code))) {
     return;
   }
-  // On macOS a headless runtime runs the full desktop path with its window
-  // deferred, so the same process can become the desktop when the user opens
-  // the app (see managed-headless.ts). Elsewhere headless keeps its own entry.
-  const deferredHeadless = supportsDeferredHeadlessDesktop(headlessRequest);
   if (headlessRequest.headless && !deferredHeadless) {
     const { runPackagedHeadless } = await import("./headless-runtime.js");
     await runPackagedHeadless(config, headlessRequest);
@@ -321,7 +340,6 @@ async function main(): Promise<void> {
   }
 
   await ensurePackagedNamespacePaths(paths);
-  const convergedStamp = launchStamp;
   registerSidecarProcess(convergedStamp, {
     dataRoot: paths.dataRoot,
     ownerPid: null,
@@ -361,6 +379,8 @@ async function main(): Promise<void> {
       if (deferredHeadless && !argv.includes("--headless")) requestDeferredDesktop();
     });
   } else if (!claimPackagedSingleInstanceLock(app, (argv) => {
+    if (linuxApp && argv.includes("--headless")) return;
+    if (deferredHeadless) requestDeferredDesktop();
     secondInstanceHandoff.handle(findPackagedDeeplinkArg(argv));
   })) {
     return;
@@ -388,9 +408,7 @@ const electronReadyAtMs = performance.now();
     namespace,
     source: convergedStamp.source as SidecarSource,
   } satisfies SidecarRuntimeContext<SidecarStamp>;
-  // The daemon/web peers belong to this process's generation, whose mode is
-  // `headless` for a deferred headless runtime: launchers inspect the peers in
-  // the owner's mode, and MCP registrations address them by that mode.
+  // Peers and MCP registrations must address the owner's actual mode.
   const sidecarRuntime: SidecarRuntimeContext<SidecarStamp> = { ...runtime, mode: convergedStamp.mode };
 
   const sidecars = await startPackagedSidecars(sidecarRuntime, paths, {
@@ -441,6 +459,14 @@ const electronReadyAtMs = performance.now();
       setSplashStage(splash?.window ?? null, stage);
     },
   });
+  if (headlessRequest.mcpInstallAgent === "codex") {
+    try {
+      await installCodexMcp(sidecars.daemon.url ?? null);
+    } catch (error) {
+      await sidecars.close();
+      throw error;
+    }
+  }
   if (sidecars.daemon.url) {
     void claimPackagedDownloadAttribution({
       attribution: downloadAttribution,
@@ -460,6 +486,11 @@ const electronReadyAtMs = performance.now();
 
   const { runDesktopMain } = await import("@open-design/desktop/main");
   let desktopHandle: DesktopMainHandle | null = null;
+  let client!: SidecarClient<DesktopMainHandle>;
+  const setBackground = linuxApp ? createBackgroundIdleTimer(
+    async () => (await client.status<DaemonStatusSnapshot>(APP_KEYS.DAEMON, { timeoutMs: 2_000 })).idleForMs,
+    () => { void client.stop().finally(() => app.exit(0)); },
+  ) : undefined;
   const invokeDesktop = async (action: string, input: unknown) => {
     if (desktopHandle == null) throw new Error("packaged desktop sidecar is not running");
     return await desktopHandle.invoke(action, input);
@@ -480,7 +511,11 @@ const electronReadyAtMs = performance.now();
     // Armed at the very start of shutdown: closing the window cancels in-flight
     // od:// requests and quiesce() aborts the rest; their AbortError
     // rejections are expected teardown, not fatal main-process errors.
-    onShutdownStarted: markPackagedShutdownInProgress,
+    onBackgroundChange: setBackground,
+    onShutdownStarted() {
+      setBackground?.(false);
+      markPackagedShutdownInProgress();
+    },
     quiesceRendererTransport() {
       odProtocol.quiesce();
     },
@@ -537,10 +572,12 @@ const electronReadyAtMs = performance.now();
         url: sidecars.currentWebUrl(),
       }),
       launch: async () => {
+        setBackground?.(false);
         splash = createSplashWindow();
         return await launchDesktop();
       },
       onRestoreFailed: (error) => {
+        setBackground?.(true);
         packagedLogger?.error("failed to restore desktop from headless runtime", { error });
         if (splash != null && !splash.window.isDestroyed()) splash.window.destroy();
         splash = null;
@@ -552,7 +589,6 @@ const electronReadyAtMs = performance.now();
       stopHeadless: async () => { await sidecars.close(); },
     })
     : null;
-  let client!: SidecarClient<DesktopMainHandle>;
   client = SidecarFactory.create<DesktopMainHandle>({
     handlers: Object.fromEntries([
       SIDECAR_MESSAGES.CLICK,
@@ -582,6 +618,7 @@ const electronReadyAtMs = performance.now();
   await client.start();
 
   if (deferredDesktop != null) {
+    setBackground?.(true);
     restoreDeferredDesktop = () => { void deferredDesktop.restore().catch(() => undefined); };
     launcherHost?.onSecondInstance(argv => {
       if (argv.includes("--headless")) return;
@@ -594,7 +631,8 @@ const electronReadyAtMs = performance.now();
     });
     if (launcherHost == null) {
       watchUserDesktopIntent(app, restoreDeferredDesktop);
-    } else if (pendingDesktopIntent) restoreDeferredDesktop();
+    }
+    if (pendingDesktopIntent) restoreDeferredDesktop();
   }
 }
 

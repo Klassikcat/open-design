@@ -3204,6 +3204,7 @@ export interface StartServerResult {
   url: string;
   server: import('node:http').Server;
   shutdown: () => Promise<void> | void;
+  hasActiveWork: () => boolean;
   routeInventory: import('./route-registration-guard.js').RouteRegistration[];
 }
 
@@ -18923,6 +18924,9 @@ export async function startServer({
           url,
           server,
           shutdown: shutdownDaemonRuns,
+          hasActiveWork: () => design.runs.list({ status: 'active' }).length > 0
+            || terminalService.list().some(session => !terminalService.isTerminal(session.status))
+            || browserSessionService.hasActive(),
           routeInventory: getRouteRegistrationInventory(app),
         } : url);
       });

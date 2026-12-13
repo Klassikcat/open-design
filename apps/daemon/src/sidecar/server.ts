@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
+import type { Server } from "node:http";
 
 import {
   SIDECAR_ENV,
+  SIDECAR_SOURCES,
   SIDECAR_MESSAGES,
   normalizeDaemonSidecarMessage,
   type DaemonStatusSnapshot,
@@ -37,6 +39,22 @@ import {
  */
 export function withCurrentDesktopAuthGate(snapshot: DaemonStatusSnapshot): DaemonStatusSnapshot {
   return { ...snapshot, desktopAuthGateActive: isDesktopAuthGateActive() };
+}
+
+/** Count external HTTP calls through response close, including long-lived SSE. */
+export function trackClientIdleTime(server: Server, hasActiveWork: () => boolean): () => number {
+  let lastActivity = performance.now();
+  let active = 0;
+  server.prependListener("request", (request, response) => {
+    // The hidden desktop continues polling; this is not an auth signal.
+    if (request.headers["x-od-desktop-proxy"] === "1" || request.url === "/api/observability/event") return;
+    active++;
+    response.once("close", () => {
+      active--;
+      lastActivity = performance.now();
+    });
+  });
+  return () => active > 0 || hasActiveWork() ? 0 : performance.now() - lastActivity;
 }
 
 const DAEMON_PORT_ENV = SIDECAR_ENV.DAEMON_PORT;
@@ -163,6 +181,10 @@ export async function startDaemonSidecar(
     updatedAt: new Date().toISOString(),
     url: serverHandle.url,
   };
+  const idleForMs = process.platform === "linux" && runtime.source === SIDECAR_SOURCES.PACKAGED && serverHandle.hasActiveWork
+    ? trackClientIdleTime(serverHandle.server, serverHandle.hasActiveWork)
+    : null;
+  const status = () => withCurrentDesktopAuthGate(idleForMs ? { ...state, idleForMs: idleForMs() } : state);
   let stopped = false;
   let resolveStopped!: () => void;
   const stoppedPromise = new Promise<void>((resolveStop) => {
@@ -185,7 +207,7 @@ export async function startDaemonSidecar(
           // PR #974 round 6 (mrcfps): recompute the gate flag per
           // request so `tools-dev start desktop` sees the live value
           // (the flag flips after REGISTER_DESKTOP_AUTH and stays sticky).
-          return withCurrentDesktopAuthGate(state);
+          return status();
         case SIDECAR_MESSAGES.SHUTDOWN:
           throw new Error("sidecar lifecycle messages are private");
         case SIDECAR_MESSAGES.REGISTER_DESKTOP_AUTH:
@@ -217,7 +239,7 @@ export async function startDaemonSidecar(
   return {
     invoke,
     async status() {
-      return withCurrentDesktopAuthGate(state);
+      return status();
     },
     stop,
     waitUntilStopped() {

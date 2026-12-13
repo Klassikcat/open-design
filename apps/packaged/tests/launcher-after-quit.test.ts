@@ -164,6 +164,24 @@ describe("inspectExistingDesktopForLauncher", () => {
     }
   });
 
+  it("keeps a shared runtime alive when a cold window misses the SHOW deadline", async () => {
+    const root = await mkdtemp(join(tmpdir(), "od-launcher-slow-restore-"));
+    const stop = vi.fn();
+    const invoke = vi.fn(async () => { throw new Error("IPC request timed out"); });
+    try {
+      await expect(inspectExistingDesktopForLauncher(stamp(), {
+        getStatus: vi.fn(async (target: SidecarStamp) => target.app === APP_KEYS.DESKTOP
+          ? { pid: 4321, restorable: true, state: "running", windowVisible: false }
+          : { state: "running", url: "http://127.0.0.1:1234" }) as never,
+        invoke, paths: fakePaths(root), stopSidecar: stop,
+      })).resolves.toEqual({ action: "exit", reason: "existing-focus-failed" });
+      expect(invoke).toHaveBeenCalledWith(stamp(), "show", {}, { timeoutMs: 30_000 });
+      expect(stop).not.toHaveBeenCalled();
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
   it("replaces a restorable headless owner that does not answer SHOW", async () => {
     const root = await mkdtemp(join(tmpdir(), "od-launcher-restorable-fallback-"));
     const stop = vi.fn(async () => sidecarStop(4321));
@@ -180,6 +198,25 @@ describe("inspectExistingDesktopForLauncher", () => {
         stopSidecar: stop,
       })).resolves.toEqual({ action: "continue", reason: "headless-owner" });
       expect(stop).toHaveBeenCalledWith({ ...stamp(), mode: "headless" });
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it.each([false, true])("leaves a shared runtime alone on MCP startup (visible: %s)", async (windowVisible) => {
+    const root = await mkdtemp(join(tmpdir(), "od-launcher-mcp-"));
+    const invoke = vi.fn();
+    const stop = vi.fn();
+    try {
+      await expect(inspectExistingDesktopForLauncher({ ...stamp(), mode: "headless" }, {
+        modes: ["runtime"],
+        getStatus: vi.fn(async (target: SidecarStamp) => target.app === APP_KEYS.DESKTOP
+          ? { pid: 4321, restorable: true, state: "running", windowVisible }
+          : { state: "running", url: "http://127.0.0.1:1234" }) as never,
+        invoke, paths: fakePaths(root), stopSidecar: stop,
+      })).resolves.toEqual({ action: "exit", reason: "existing-headless" });
+      expect(stop).not.toHaveBeenCalled();
+      expect(invoke).not.toHaveBeenCalled();
     } finally {
       await rm(root, { force: true, recursive: true });
     }
