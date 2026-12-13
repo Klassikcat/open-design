@@ -113,7 +113,7 @@
   gap: 6px;
   padding: 7px 12px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
   font-size: 12px;
@@ -762,7 +762,7 @@
   gap: 6px;
 }
 .media-provider-badge.integrated {
-  color: #137a3d;
+  color: light-dark(#137a3d, var(--brand-ink));
   background: color-mix(in srgb, #1f9d55 10%, transparent);
   border-color: color-mix(in srgb, #1f9d55 28%, var(--border));
 }
@@ -772,7 +772,7 @@
   border-color: var(--border);
 }
 .media-provider-badge.on {
-  color: #3155c9;
+  color: light-dark(#3155c9, var(--tag-prototype-ink));
   background: color-mix(in srgb, #4169e1 10%, transparent);
   border-color: color-mix(in srgb, #4169e1 28%, var(--border));
 }
@@ -807,7 +807,7 @@
   align-items: flex-start;
   gap: 10px;
   padding: 14px;
-  color: #137a3d;
+  color: light-dark(#137a3d, var(--brand-ink));
   background: color-mix(in srgb, #1f9d55 8%, var(--bg-panel));
   border: 1px solid color-mix(in srgb, #1f9d55 24%, var(--border));
   border-radius: var(--radius);
@@ -2727,7 +2727,7 @@ button.agent-group-rescan-btn:hover:not(:disabled) {
 .settings-section-byok .settings-test-btn.loading {
   border-color: var(--selected);
   background: var(--selected);
-  color: #fff;
+  color: var(--bg);
   box-shadow:
     0 0 0 3px var(--selected-soft),
     0 1px 2px color-mix(in srgb, var(--selected) 22%, transparent);
@@ -2736,11 +2736,11 @@ button.agent-group-rescan-btn:hover:not(:disabled) {
 .settings-section-byok .settings-test-btn:focus-visible:not(:disabled) {
   border-color: color-mix(in srgb, var(--selected) 82%, var(--text-strong));
   background: color-mix(in srgb, var(--selected) 88%, var(--text-strong));
-  color: #fff;
+  color: var(--bg);
 }
 .settings-section-byok .settings-test-btn:disabled {
   opacity: 0.72;
-  color: #fff;
+  color: var(--bg);
 }
 .settings-memory-summary-value {
   color: var(--text-muted);
@@ -3859,7 +3859,7 @@ button.agent-group-rescan-btn:hover:not(:disabled) {
 .newproj-provider-badge.configured {
   border: 1px solid color-mix(in srgb, #4169e1 24%, transparent);
   background: color-mix(in srgb, #4169e1 10%, transparent);
-  color: #3155c9;
+  color: light-dark(#3155c9, var(--tag-prototype-ink));
 }
 .newproj-provider-badge.integrated {
   border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);

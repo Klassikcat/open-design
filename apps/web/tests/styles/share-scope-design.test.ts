@@ -13,7 +13,7 @@ describe('S1-T2 scope menu container', () => {
     });
     expect(values).toMatchObject({
       'box-sizing': 'border-box', padding: '4px', display: 'flex', 'flex-direction': 'column', gap: '2px',
-      border: '1px solid #00000008', 'border-radius': '8px', background: '#fff',
+      border: '1px solid light-dark(#00000008, var(--border-soft))', 'border-radius': '8px', background: 'light-dark(#fff, var(--bg-panel))',
       'box-shadow': '0 6px 20px #00000012, 0 1px 4px #00000006',
     });
     for (const property of ['position', 'top', 'left', 'right']) expect(values).not.toHaveProperty(property);
@@ -46,11 +46,11 @@ describe('S1-T2 scope option rows', () => {
     };
     expect(declarations('.panel :global(.chrome-access-options button)')).toMatchObject({
       'box-sizing': 'border-box', height: '28px', 'min-height': '28px', padding: '0 8px',
-      gap: '8px', border: '0', 'border-radius': '4px', color: '#494949', 'font-size': '12px', 'font-weight': '500',
+      gap: '8px', border: '0', 'border-radius': '4px', color: 'var(--text)', 'font-size': '12px', 'font-weight': '500',
     });
     for (const state of ['[aria-selected="true"]', ':hover:not(:disabled)']) {
       expect(declarations(`.panel :global(.chrome-access-options button${state})`)).toMatchObject({
-        background: '#F2F2F4', color: '#1F1F1F',
+        background: 'light-dark(#F2F2F4, var(--bg-subtle))', color: 'light-dark(#1F1F1F, var(--text-strong))',
       });
     }
   });
@@ -92,7 +92,7 @@ describe('S1-T/S4-T shared scope trigger', () => {
     css.walkRules('.panel :global(.share-menu-section-label--help)', rule => {
       rule.walkDecls(decl => { values[decl.prop] = decl.value; });
     });
-    expect(values).toMatchObject({ padding: '0', 'min-width': '0', 'overflow-wrap': 'anywhere', color: '#333333', 'font-size': '13px', 'line-height': '20px', 'font-weight': '500' });
+    expect(values).toMatchObject({ padding: '0', 'min-width': '0', 'overflow-wrap': 'anywhere', color: 'light-dark(#333333, var(--text))', 'font-size': '13px', 'line-height': '20px', 'font-weight': '500' });
   });
   it('hides decorative icons but preserves the busy slot and sizes the chevron', () => {
     const css = postcss.parse(readShareCss(resolve('src/components/share/ShareTab.module.css')));
@@ -115,7 +115,7 @@ describe('S1-T/S4-T shared scope trigger', () => {
       'box-sizing': 'border-box', display: 'flex', 'align-items': 'center',
       'justify-content': 'space-between', width: 'fit-content', 'min-width': '88px',
       height: '28px', 'min-height': '28px', padding: '0 8px', border: '0',
-      'border-radius': '5px', background: '#F6F6F6', color: '#555555',
+      'border-radius': '5px', background: 'light-dark(#F6F6F6, var(--bg-subtle))', color: 'light-dark(#555555, var(--text))',
       'font-size': '12px', gap: '8px',
     });
   });

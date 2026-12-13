@@ -15,7 +15,7 @@
   width: min(100%, 360px);
   padding: 20px;
   border-radius: 12px;
-  background: var(--share-white);
+  background: var(--bg);
   box-shadow: var(--share-panel-shadow);
   color: var(--share-text-strong);
   text-align: start;

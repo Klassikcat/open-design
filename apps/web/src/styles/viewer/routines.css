@@ -717,7 +717,7 @@
   align-items: center;
 }
 .routines-item-error {
-  color: #b3382b;
+  color: light-dark(#b3382b, #ffaaa7);
   font-size: 12px;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -762,7 +762,7 @@
 }
 .routines-history-error {
   grid-column: 1 / -1;
-  color: #b3382b;
+  color: light-dark(#b3382b, #ffaaa7);
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -803,11 +803,11 @@
   background: var(--bg-muted);
   color: var(--text-muted);
 }
-.routines-status-running { background: #f3eddc; color: #8a6a1a; }
-.routines-status-queued { background: #ece9e2; color: var(--text-muted); }
-.routines-status-succeeded { background: #e3efe6; color: #2e7d5b; }
-.routines-status-failed { background: #f6dfdc; color: #b3382b; }
-.routines-status-canceled { background: #ece9e2; color: var(--text-muted); }
+.routines-status-running { background: light-dark(#f3eddc, var(--amber-bg)); color: light-dark(#8a6a1a, var(--amber)); }
+.routines-status-queued { background: light-dark(#ece9e2, var(--bg-subtle)); color: var(--text-muted); }
+.routines-status-succeeded { background: light-dark(#e3efe6, var(--green-bg)); color: light-dark(#2e7d5b, var(--brand-ink)); }
+.routines-status-failed { background: light-dark(#f6dfdc, var(--red-bg)); color: light-dark(#b3382b, #ffaaa7); }
+.routines-status-canceled { background: light-dark(#ece9e2, var(--bg-subtle)); color: var(--text-muted); }
 
 /* ============================================================
    New Project — Media tab additions (Media tab + segmented inner
@@ -1333,7 +1333,7 @@
 }
 .workspace-shell .workspace-tab.is-active {
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--bg);
   border-color: var(--workspace-active-tab-border);
   box-shadow:
     0 1px 2px color-mix(in srgb, var(--text) 6%, transparent),
@@ -3108,14 +3108,14 @@
 
 .app .df-panel,
 .app .df-main {
-  background: #fff;
+  background: var(--bg);
 }
 .app .df-main {
   border-right-color: var(--border);
 }
 .app .df-body {
   padding: 4px 20px 20px;
-  background: #fff;
+  background: var(--bg);
 }
 .app .df-controls-row {
   margin: 0 0 14px;

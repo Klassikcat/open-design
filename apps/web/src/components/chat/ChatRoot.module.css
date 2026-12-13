@@ -11,7 +11,7 @@
  * 覆盖值是产品单独指定的色号,与全局 token 无关,所以这里写字面量;
  * 其余一律映射到全局 token,零漂移。
  *
- * 产品当前强制亮色(appearance.ts: FORCED_APP_THEME = 'light')。
+ * 系统模式没有 data-theme，基础作用域也需要跟随 color-scheme。
  * 暗色作用域里设计稿没给值的,按「同值」处理,不自行发明。
  */
 
@@ -33,13 +33,13 @@
   --chat-bg-fill-secondary: var(--bg-fill-secondary);
   --chat-bg-fill-tertiary: var(--bg-fill-tertiary);
   /* 「需要你确认」那类卡的卡头底色。产品单独指定,与 --bg-panel 同值但独立成档 */
-  --chat-confirm-surface: #fafafa;
+  --chat-confirm-surface: light-dark(#fafafa, var(--brand-soft));
   /* 消息轨道的悬浮预览必须完全遮住后面的会话内容,不能再用玻璃材质。
      同一枚也给 composer 外壳和队列卡(K1 #8185);透明面板上的**内容**容器
      (思考窗 / Confirmed / 终端块 / question-form)不读它 —— 它们直接落在面板上
      (OPEND-3177 / 3178,设计定稿 2026-09-16)。 */
-  --chat-floating-card-bg: #fff;
-  --chat-floating-card-text: #202020;
+  --chat-floating-card-bg: var(--bg);
+  --chat-floating-card-text: var(--text-strong);
 
   /* ── 描边 ── */
   --chat-border: var(--border);
@@ -59,7 +59,7 @@
   --chat-amber-border: color-mix(in srgb, var(--amber) 24%, var(--border));
   --chat-brand: var(--brand);
   /* 设计稿覆盖值:「这件事过了」的底色,产品指定 #00ff04(原 --brand-weak 淡绿) */
-  --chat-brand-weak: #00ff04;
+  --chat-brand-weak: light-dark(#00ff04, #2f781d);
   --chat-brand-soft: var(--brand-soft);
   --chat-brand-text: var(--brand-text);
   /*
@@ -86,7 +86,7 @@
   /* 选项控件选中色、记忆图标 */
   --chat-pick: #00ff04;
   /* 所有动效统一墨色:上传流光、呼吸点、文字流光、步骤转圈、光标 */
-  --chat-anim-ink: #353535;
+  --chat-anim-ink: light-dark(#353535, #dbdbdb);
   /* Plan 卡「当前这一步」/ 收起药丸的字色。稿子把它单独立成一枚变量,
      只在 Plan 这一族里用(`729fa43ce7:components.css:2007-2009`):
        .steps, .pmini { --plan-current-text: #353535; --plan-other-text: #848484 }
@@ -94,9 +94,8 @@
      那是正文最深的一档,比它深整整一格,「当前这一步」会重得像标题。
      另一半 `--plan-other-text: #848484` 和 `--chat-text-soft` 逐字节相同,
      直接用现成那枚,不再多立一个同值别名。
-     ⚠️ 稿子**没有**给这两枚任何暗色覆盖(整份 `src/` 里只有上面那一处声明),
-     所以按接缝约定亮暗两个作用域同值,不自己发明暗色。 */
-  --chat-plan-current-text: #353535;
+     当前步骤采用选中项墨色，亮色仍为 #353535。 */
+  --chat-plan-current-text: var(--select-ink);
   /* 「设计系统工作区 · 自动创建」那张状态卡的四枚色号。稿子
      `729fa43ce7:components.css:344-364` 全部写的是字面值,没有走任何 token:
        .user-status-card        { background: #121212; color: #fff }
@@ -240,11 +239,11 @@
   --chat-dur-exit: var(--duration-fast);
   /* 状态句上那条扫光的五个色标(思考中 / 进行中 / 正在重新连接共用一条动画)。
      设计稿在 :root 与 [data-theme=dark] 各给一组,这里照搬,不自己调色。 */
-  --chat-dia-1: #7c3aed;
-  --chat-dia-2: #e11d48;
-  --chat-dia-3: #ea580c;
-  --chat-dia-4: #0ea5e9;
-  --chat-dia-5: #2563eb;
+  --chat-dia-1: light-dark(#7c3aed, #a78bfa);
+  --chat-dia-2: light-dark(#e11d48, #fb7185);
+  --chat-dia-3: light-dark(#ea580c, #fb923c);
+  --chat-dia-4: light-dark(#0ea5e9, #f1f5f9);
+  --chat-dia-5: light-dark(#2563eb, #60a5fa);
 }
 
 /* 暗色作用域。全局 token 会自己翻,映射到 token 的条目写法不变;
@@ -264,8 +263,8 @@
   --chat-bg-fill-secondary: var(--bg-fill-secondary);
   --chat-bg-fill-tertiary: var(--bg-fill-tertiary);
   --chat-confirm-surface: var(--brand-soft);
-  --chat-floating-card-bg: #fff;
-  --chat-floating-card-text: #202020;
+  --chat-floating-card-bg: var(--bg);
+  --chat-floating-card-text: var(--text-strong);
 
   --chat-border: var(--border);
   --chat-border-strong: var(--border-strong);
@@ -295,10 +294,7 @@
   --chat-pick: #00ff04;
   /* 设计稿按明度镜像补的值,不是产品给的 */
   --chat-anim-ink: #dbdbdb;
-  /* 稿子的 `--plan-current-text: #353535` 没有暗色覆盖,按接缝约定同值。
-     ⚠️ 暗色方案真要落地时这一枚得单独看:#353535 在暗底上几乎不可读,
-     但那是「补一版暗色稿」的活,不是这里凭空发明一个值。 */
-  --chat-plan-current-text: #353535;
+  --chat-plan-current-text: var(--select-ink);
   /* 状态卡这四枚稿子没给暗色覆盖,按接缝约定同值(原委见亮色作用域那段注释)。
      ⚠️ 暗色方案真要落地时这一族得整张卡一起看,而不是在这儿凭空反色。 */
   --chat-status-card-surface: #121212;

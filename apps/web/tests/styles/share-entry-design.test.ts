@@ -32,10 +32,10 @@ describe('C0 toolbar / G1 card visual contract (◇ design provenance)', () => {
 
   it('keeps Share primary and Export secondary using the C0 palette', () => {
     expect(declarations('.toolbar')).toMatchObject({
-      '--toolbar-action-background': '#242424', '--toolbar-action-color': '#fff',
+      '--toolbar-action-background': 'light-dark(#242424, var(--text-strong))', '--toolbar-action-color': 'var(--bg)',
     });
     expect(declarations('.toolbarSecondary')).toMatchObject({
-      '--toolbar-action-background': '#f2f2f3', '--toolbar-action-color': '#555',
+      '--toolbar-action-background': 'light-dark(#f2f2f3, var(--bg-subtle))', '--toolbar-action-color': 'light-dark(#555, var(--text))',
     });
   });
 
@@ -47,12 +47,12 @@ describe('C0 toolbar / G1 card visual contract (◇ design provenance)', () => {
 
   it('preserves the disabled Share palette', () => {
     expect(declarations(`${toolbar}:disabled`)).toMatchObject({
-      background: '#E4E4E6', color: '#A6A6AA', opacity: '1',
+      background: 'light-dark(#E4E4E6, var(--bg-muted))', color: 'light-dark(#A6A6AA, var(--text-muted))', opacity: '1',
     });
   });
 
   it('preserves collaboration disabled feedback without overriding enabled card styles', () => {
-    expect(declarations(`${card}:disabled`)).toMatchObject({ background: '#F3F3F1', color: '#BDBDB8', opacity: '1' });
+    expect(declarations(`${card}:disabled`)).toMatchObject({ background: 'light-dark(#F3F3F1, var(--bg-subtle))', color: 'light-dark(#BDBDB8, var(--text-soft))', opacity: '1' });
     expect(declarations(card)).toEqual({});
     expect(declarations(`${card}:hover:not(:disabled)`)).toEqual({});
   });

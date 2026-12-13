@@ -8,7 +8,7 @@ const chatRootCss = readFileSync(
 );
 
 describe('chat message rail preview card', () => {
-  it('right-aligns to the transcript and uses an opaque white surface', () => {
+  it('right-aligns to the transcript and uses an opaque themed surface', () => {
     const previewRule = chatCss.match(/\.chat-message-rail__preview\s*\{([^}]*)\}/)?.[1];
     expect(previewRule).toBeTruthy();
     expect(previewRule).toMatch(/right:\s*16px;/);
@@ -16,7 +16,7 @@ describe('chat message rail preview card', () => {
     expect(previewRule).toMatch(/color:\s*var\(--chat-floating-card-text\);/);
     expect(previewRule).not.toMatch(/linear-gradient|backdrop-filter/);
 
-    expect(chatRootCss.match(/--chat-floating-card-bg:\s*#fff;/g)).toHaveLength(2);
-    expect(chatRootCss.match(/--chat-floating-card-text:\s*#202020;/g)).toHaveLength(2);
+    expect(chatRootCss.match(/--chat-floating-card-bg:\s*var\(--bg\);/g)).toHaveLength(2);
+    expect(chatRootCss.match(/--chat-floating-card-text:\s*var\(--text-strong\);/g)).toHaveLength(2);
   });
 });

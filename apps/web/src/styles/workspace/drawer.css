@@ -674,7 +674,7 @@
 .design-card-checkbox.checked {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
 }
 .design-card.is-selected {
   border-color: var(--accent);
@@ -908,12 +908,12 @@
   background: color-mix(in srgb, var(--accent) 9%, var(--bg-panel));
 }
 .live-artifact-badge.refreshing {
-  color: #1d4ed8;
+  color: light-dark(#1d4ed8, var(--tag-prototype-ink));
   border-color: rgba(29, 78, 216, 0.22);
   background: rgba(29, 78, 216, 0.08);
 }
 .live-artifact-badge.refresh-failed {
-  color: #b42318;
+  color: light-dark(#b42318, #ffaaa7);
   border-color: rgba(180, 35, 24, 0.22);
   background: rgba(180, 35, 24, 0.08);
 }
@@ -1162,7 +1162,7 @@
   padding: 2px 8px;
   border-radius: var(--radius-pill);
   background: var(--accent);
-  color: white;
+  color: var(--accent-contrast);
   flex-shrink: 0;
 }
 
@@ -2569,7 +2569,7 @@
 }
 .ws-tabs-bar.is-overflowing + .ws-add-tab {
   padding-left: 4px;
-  background: #fff;
+  background: var(--bg);
   box-shadow: -8px 0 10px -9px color-mix(in srgb, var(--text) 30%, transparent);
 }
 .ws-tab-add {

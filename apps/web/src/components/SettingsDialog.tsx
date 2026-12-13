@@ -210,7 +210,7 @@ import {
 } from '../collab/useProjectWorkspaceScope';
 import {
   applyAppearanceToDocument,
-  resolveAccentColor,
+  resolveAppTheme,
 } from '../state/appearance';
 import { isAutosaveDraftOnlyChange } from '../App';
 import {
@@ -1551,10 +1551,7 @@ export function SettingsDialog({
     ReadonlySet<string>
   >(() => new Set());
   const previousInitialRef = useRef(initial);
-  // Accent only — the theme is a constant now that the app ships light-only.
-  const lastSavedAppearanceRef = useRef({
-    accentColor: resolveAccentColor(initial.accentColor),
-  });
+  const lastSavedAppearanceRef = useRef(initial);
 
   useEffect(() => {
     onDraftChange?.(cfg);
@@ -1567,10 +1564,12 @@ export function SettingsDialog({
   const lastViewSectionRef = useRef<string | null>(null);
 
   useEffect(() => {
-    lastSavedAppearanceRef.current = {
-      accentColor: resolveAccentColor(initial.accentColor),
-    };
-  }, [initial.accentColor]);
+    lastSavedAppearanceRef.current = initial;
+  }, [initial]);
+
+  useLayoutEffect(() => {
+    applyAppearanceToDocument({ theme: cfg.theme, accentColor: cfg.accentColor });
+  }, [cfg.theme, cfg.accentColor]);
 
   useEffect(() => {
     const previousInitial = previousInitialRef.current;
@@ -3373,9 +3372,7 @@ export function SettingsDialog({
           ) {
             committedClearedByokProviderKeyRef.current = null;
           }
-          lastSavedAppearanceRef.current = {
-            accentColor: resolveAccentColor(persistedSnapshot.accentColor),
-          };
+          lastSavedAppearanceRef.current = persistedSnapshot;
           // If a newer edit landed while the request was in flight,
           // leave the status as 'pending' so the next debounce tick
           // owns the indicator instead of flashing "Saved".
@@ -3931,10 +3928,6 @@ export function SettingsDialog({
     integrations: { title: t('settings.mcpServerTitle'), subtitle: t('settings.mcpServerHint') },
     mcpClient: { title: t('settings.externalMcpTitle'), subtitle: t('settings.externalMcpHint') },
     language: { title: t('settings.language'), subtitle: t('settings.languageHint') },
-    // The theme setting is gone (the app ships light-only), so `appearance` has
-    // no copy of its own. It survives only as a legacy deep-link token that
-    // `normalizeSettingsSection` folds into General, so this entry can never be
-    // the active header — it exists to keep the Record exhaustive.
     appearance: { title: t('settings.general'), subtitle: t('settings.generalHint') },
     critiqueTheater: {
       title: t('critiqueTheater.settingsNav'),
@@ -6013,6 +6006,24 @@ export function SettingsDialog({
                           {LOCALE_LABEL[code]} · {code}
                         </option>
                       ))}
+                    </select>
+                    <Icon name="chevron-down" size={14} />
+                  </label>
+                </div>
+                <div className="settings-general-field">
+                  <span className="settings-general-label">{t('settings.appearance')}</span>
+                  <label className="settings-general-select">
+                    <select
+                      aria-label={t('settings.appearance')}
+                      value={resolveAppTheme(cfg.theme)}
+                      onChange={(event) => {
+                        const theme = resolveAppTheme(event.target.value);
+                        setCfg((current) => ({ ...current, theme }));
+                      }}
+                    >
+                      <option value="system">{t('settings.themeSystem')}</option>
+                      <option value="light">{t('settings.themeLight')}</option>
+                      <option value="dark">{t('settings.themeDark')}</option>
                     </select>
                     <Icon name="chevron-down" size={14} />
                   </label>

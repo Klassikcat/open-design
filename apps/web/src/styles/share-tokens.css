@@ -1,14 +1,5 @@
 /* Share-panel design tokens (2026 refactor, phase 2 item 5).
-   FIXED light values, deliberately NOT aliased to the app's dark-mode-aware
-   theme tokens (--text-strong, --accent, …): every share surface renders the
-   same literal palette today regardless of the app's light/dark theme (see
-   every capture under .tmp/ui-audit/refactor-baseline/Owner-*), and aliasing
-   to a theme token that flips value in dark mode (e.g. --text-strong:
-   #202020 light / #fafafa dark) would silently change that — a behavior
-   change no capture in this pass exercises or approves. Do not add a
-   `@media (prefers-color-scheme: dark)` or `[data-theme="dark"]` block for
-   these; that is a product decision this pass was explicitly told not to
-   make.
+   Keep the artwork and toast palette independent of panel and menu surfaces.
 
    Declared once on `:root` (imported through apps/web/src/index.css, per
    root AGENTS.md "Web CSS ownership" — no selectors added to index.css
@@ -52,19 +43,19 @@
   --share-red-fg-active: #a3222a;
 
   /* ShareErrorRow's red (publish failure / too-large / retry-failed line). */
-  --share-error: #C94E4E;
+  --share-error: light-dark(#C94E4E, #ffaaa7);
 
   /* Menu surface skin (item 4) — ShareMoreMenu's own popover and ShareTab's
      `.chrome-access-options` scope listbox already matched byte-for-byte;
      this is the single declaration of that shared shape. */
-  --share-menu-border: 1px solid #00000008;
+  --share-menu-border: 1px solid light-dark(#00000008, var(--border-soft));
   --share-menu-radius: 8px;
-  --share-menu-bg: #fff;
+  --share-menu-bg: light-dark(#fff, var(--bg-panel));
   --share-menu-shadow: 0 6px 20px #00000012, 0 1px 4px #00000006;
   --share-menu-row-h: 28px;
-  --share-menu-row-color: #494949;
-  --share-menu-row-hover-bg: #F2F2F4;
-  --share-menu-row-hover-color: #1F1F1F;
+  --share-menu-row-color: var(--text);
+  --share-menu-row-hover-bg: light-dark(#F2F2F4, var(--bg-subtle));
+  --share-menu-row-hover-color: light-dark(#1F1F1F, var(--text-strong));
 
   /* Panel/card shadows. SignedOutObservedShare's standalone card and the
      after-export guide card use slightly different alpha values today
@@ -78,21 +69,21 @@
   --share-soft-btn-w: 88px;
 
   /* Text greys. */
-  --share-text-strong: #333333;
-  --share-text-muted: #888888;
-  --share-text-faint: #999999;
-  --share-text-notice: #5C5C5C;
-  --share-text-dim: #858585;
+  --share-text-strong: light-dark(#333333, var(--text));
+  --share-text-muted: light-dark(#888888, var(--text-muted));
+  --share-text-faint: light-dark(#999999, var(--text-soft));
+  --share-text-notice: var(--text-muted);
+  --share-text-dim: light-dark(#858585, var(--text-soft));
   --share-copied: #82D994;
-  --share-published-border: #E5E5E5;
-  --share-text-secondary: #666666;
+  --share-published-border: light-dark(#E5E5E5, var(--border));
+  --share-text-secondary: light-dark(#666666, var(--text-muted));
   --share-published-fg: var(--share-text-secondary);
 
   /* Surfaces and states shared by several share surfaces. */
   --share-white: #FFFFFF;
-  --share-canvas: #F6F6F6;
+  --share-canvas: light-dark(#F6F6F6, var(--bg-subtle));
   --share-surface-dark: #202020;
-  --share-toggle-on: #282828;
+  --share-toggle-on: light-dark(#282828, var(--brand));
   --share-track: #6E6E70;
   --share-success: #4C9461;
   --share-danger: #E5484D;

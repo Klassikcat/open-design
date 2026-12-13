@@ -18,13 +18,13 @@
 }
 
 .toolbar {
-  --toolbar-action-background: #242424;
-  --toolbar-action-color: #fff;
+  --toolbar-action-background: light-dark(#242424, var(--text-strong));
+  --toolbar-action-color: var(--bg);
 }
 
 .toolbarSecondary {
-  --toolbar-action-background: #f2f2f3;
-  --toolbar-action-color: #555;
+  --toolbar-action-background: light-dark(#f2f2f3, var(--bg-subtle));
+  --toolbar-action-color: light-dark(#555, var(--text));
 }
 
 :global(.app .ws-tabs-actions .chrome-action.chrome-action-secondary).toolbar:hover:not(:disabled),
@@ -34,8 +34,8 @@
 }
 
 :global(.app .ws-tabs-actions .chrome-action.chrome-action-secondary).toolbar:disabled {
-  background: #E4E4E6;
-  color: #A6A6AA;
+  background: light-dark(#E4E4E6, var(--bg-muted));
+  color: light-dark(#A6A6AA, var(--text-muted));
   opacity: 1;
 }
 
@@ -46,7 +46,7 @@
 /* Keep collaboration's disabled feedback while enabled card actions use
    the pre-#8408 glass-pill styles in styles/viewer/tools.css. */
 :global(.artifact-card) .card:global(.artifact-card-act):disabled {
-  background: #F3F3F1;
-  color: #BDBDB8;
+  background: light-dark(#F3F3F1, var(--bg-subtle));
+  color: light-dark(#BDBDB8, var(--text-soft));
   opacity: 1;
 }

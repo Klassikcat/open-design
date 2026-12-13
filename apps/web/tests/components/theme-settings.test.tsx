@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-//
-// Product removed the theme setting outright: the workspace surfaces have no
-// dark tokens, so offering dark mode only produced a broken-looking app. Two
-// surfaces used to write `config.theme` — the Settings → General appearance
-// segmented control and the onboarding welcome page's sun/moon toggle. These
-// specs pin both as gone, so a later refactor cannot quietly reintroduce a
-// path back into dark mode.
 
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -60,7 +53,7 @@ beforeEach(() => {
   analyticsMocks.track.mockReset();
 });
 
-describe('Settings → General (theme setting removed)', () => {
+describe('Settings → General', () => {
   function renderGeneralSettings() {
     return render(
       <I18nProvider initial="en">
@@ -80,26 +73,11 @@ describe('Settings → General (theme setting removed)', () => {
     );
   }
 
-  it('renders no appearance group', () => {
+  it('offers all themes alongside the language selector and defaults to light', () => {
     renderGeneralSettings();
-
-    expect(screen.queryByRole('group', { name: 'Appearance' })).toBeNull();
-  });
-
-  it('renders no System / Light / Dark theme buttons', () => {
-    renderGeneralSettings();
-
-    for (const label of THEME_CONTROL_LABELS) {
-      expect(screen.queryByRole('button', { name: label })).toBeNull();
-    }
-  });
-
-  it('keeps the neighbouring General settings intact', () => {
-    renderGeneralSettings();
-
-    // The language select and the system-preferences block share the General
-    // page with the removed appearance control; deleting the theme picker must
-    // not take them along.
+    const picker = screen.getByRole('combobox', { name: 'Appearance' }) as HTMLSelectElement;
+    expect(Array.from(picker.options, option => option.text)).toEqual(THEME_CONTROL_LABELS);
+    expect(picker.value).toBe('light');
     expect(screen.getByRole('combobox', { name: 'Language' })).toBeTruthy();
   });
 });

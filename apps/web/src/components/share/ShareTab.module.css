@@ -105,7 +105,7 @@
   border: 0;
   border-radius: 5px;
   background: var(--share-canvas);
-  color: #555555;
+  color: light-dark(#555555, var(--text));
   font-size: 12px;
 }
 
@@ -236,7 +236,7 @@ p.publishHint {
   padding: 0 9px 0 29px;
   border: 1px solid var(--share-published-border);
   border-radius: var(--share-radius);
-  background: var(--share-white);
+  background: var(--bg);
   color: var(--share-published-fg);
   font-family: inherit;
   font-size: 11px;

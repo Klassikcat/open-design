@@ -31,13 +31,14 @@ describe('applyAppearanceToDocument', () => {
   afterEach(() => {
     document.documentElement.removeAttribute('data-theme');
     document.documentElement.style.removeProperty('--accent');
+    document.documentElement.style.removeProperty('--accent-contrast');
     document.documentElement.style.removeProperty('--accent-strong');
     document.documentElement.style.removeProperty('--accent-soft');
     document.documentElement.style.removeProperty('--accent-tint');
     document.documentElement.style.removeProperty('--accent-hover');
   });
 
-  it('applies the forced light theme and accent variables to the root element', () => {
+  it('applies the default light theme and accent variables to the root element', () => {
     applyAppearanceToDocument({ accentColor: '#4F46E5' });
 
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
@@ -58,7 +59,7 @@ describe('applyAppearanceToDocument', () => {
     document.documentElement.style.removeProperty('--bg-app');
   });
 
-  it('applies accent variables while forcing a stale dark theme back to light', () => {
+  it('applies accent variables while resetting an unspecified theme to light', () => {
     document.documentElement.setAttribute('data-theme', 'dark');
 
     applyAppearanceToDocument({ accentColor: '#10B981' });
@@ -69,6 +70,16 @@ describe('applyAppearanceToDocument', () => {
     expect(document.documentElement.style.getPropertyValue('--accent-soft')).toContain('#10b981');
     expect(document.documentElement.style.getPropertyValue('--accent-tint')).toContain('#10b981');
     expect(document.documentElement.style.getPropertyValue('--accent-hover')).toContain('#10b981');
+  });
+
+  it('keeps custom accent labels readable independently of the theme', () => {
+    const style = document.documentElement.style;
+    applyAppearanceToDocument({ theme: 'dark', accentColor: '#202020' });
+    expect(style.getPropertyValue('--accent-contrast')).toBe('#fff');
+    applyAppearanceToDocument({ theme: 'light', accentColor: '#87ea5c' });
+    expect(style.getPropertyValue('--accent-contrast')).toBe('#000');
+    applyAppearanceToDocument({ theme: 'system' });
+    expect(style.getPropertyValue('--accent-contrast')).toBe('');
   });
 
   it('replaces existing accent variables when the saved color changes', () => {
@@ -84,12 +95,12 @@ describe('applyAppearanceToDocument', () => {
     expect(document.documentElement.style.getPropertyValue('--accent-hover')).toContain('#ef4444');
   });
 
-  it('falls back to the default accent when no valid accent is configured', () => {
+  it('releases inline overrides to the theme palette for an invalid accent', () => {
     document.documentElement.style.setProperty('--accent', '#4f46e5');
 
     applyAppearanceToDocument({ accentColor: 'not-a-color' });
 
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe(DEFAULT_ACCENT_COLOR);
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('');
   });
 });
