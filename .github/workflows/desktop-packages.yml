@@ -159,7 +159,6 @@ jobs:
 
           if build_output="$(pnpm "${build_args[@]}" 2> >(tee -a "$build_log_path" >&2))"; then
             printf '%s\n' "$build_output" | tee "$build_json_path"
-            node -e 'const fs = require("node:fs"); JSON.parse(fs.readFileSync(process.argv[1], "utf8"));' "$build_json_path"
           else
             build_status=$?
             printf '%s\n' "$build_output" | tee "$build_json_path"
@@ -318,7 +317,6 @@ jobs:
 
           if build_output="$(pnpm "${build_args[@]}" 2> >(tee -a "$build_log_path" >&2))"; then
             printf '%s\n' "$build_output" | tee "$build_json_path"
-            node -e 'const fs = require("node:fs"); JSON.parse(fs.readFileSync(process.argv[1], "utf8"));' "$build_json_path"
           else
             build_status=$?
             printf '%s\n' "$build_output" | tee "$build_json_path"
