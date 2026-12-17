@@ -46,7 +46,7 @@ on:
         type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: desktop-packages-${{ github.ref }}
@@ -70,9 +70,9 @@ jobs:
         run: |
           set -euo pipefail
           case "$MAC_ARCH" in
-            arm64) mac_matrix='[{"arch":"arm64","runner":"macos-15"}]' ;;
+            arm64) mac_matrix='[{"arch":"arm64","runner":"macos-14"}]' ;;
             x64) mac_matrix='[{"arch":"x64","runner":"macos-15-intel"}]' ;;
-            both) mac_matrix='[{"arch":"arm64","runner":"macos-15"},{"arch":"x64","runner":"macos-15-intel"}]' ;;
+            both) mac_matrix='[{"arch":"arm64","runner":"macos-14"},{"arch":"x64","runner":"macos-15-intel"}]' ;;
             *) echo "unsupported mac_arch: $MAC_ARCH" >&2; exit 1 ;;
           esac
 
@@ -404,3 +404,111 @@ jobs:
           path: ${{ runner.temp }}/mac-dmg-report
           if-no-files-found: warn
           retention-days: 7
+
+  publish_release:
+    name: Publish desktop-latest GitHub Release
+    needs: [build_linux_appimage, build_mac_dmg]
+    if: ${{ always() && (needs.build_linux_appimage.result == 'success' || needs.build_mac_dmg.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download built package artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/release-downloads
+          merge-multiple: true
+
+      - name: Publish or update desktop-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tag="desktop-latest"
+          short_sha="${SHORT_SHA:0:7}"
+          release_dir="$RUNNER_TEMP/release-upload"
+          rm -rf "$release_dir"
+          mkdir -p "$release_dir"
+
+          find "$RUNNER_TEMP/release-downloads" -type f \( -name '*.AppImage' -o -name '*.AppImage.sha256' -o -name '*.dmg' -o -name '*.dmg.sha256' \) -exec cp {} "$release_dir/" \;
+
+          shopt -s nullglob
+          files=("$release_dir"/*)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "no release package files found to upload" >&2
+            exit 1
+          fi
+
+          notes_file="$RUNNER_TEMP/release-notes.md"
+          cat > "$notes_file" <<EOF
+          ## Open Design Desktop Builds (Dark Mode + Linux Shared Runtime)
+
+          Rolling prerelease built from \`${GITHUB_REF_NAME}\` (\`${short_sha}\`).
+
+          ### One-line Install (Linux x64 AppImage & macOS DMG)
+
+          \`\`\`bash
+          curl -fsSL https://gist.githubusercontent.com/Klassikcat/7dd90a8cec217ddca66fea1141b7423a/raw/install-open-design.sh | bash
+          \`\`\`
+
+          - **Linux**: installs \`~/.local/bin/Open-Design.AppImage\` + desktop entry and verifies SHA-256.
+          - **macOS**: mounts the ad-hoc signed DMG, installs \`/Applications/Open Design.app\`, verifies SHA-256, and automatically clears Gatekeeper quarantine (\`xattr -cr\`).
+          - Wrapper script source: https://gist.github.com/Klassikcat/7dd90a8cec217ddca66fea1141b7423a
+
+          ### Manual macOS Gatekeeper Bypass
+
+          If you download the \`.dmg\` manually and copy \`Open Design.app\` to \`/Applications\`, run once in Terminal:
+
+          \`\`\`bash
+          xattr -cr "/Applications/Open Design.app"
+          \`\`\`
+          EOF
+
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Replace older versioned assets of the same platform so the release stays clean.
+            existing_assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+            for f in "${files[@]}"; do
+              base="$(basename "$f")"
+              case "$base" in
+                *-linux-x64.AppImage)
+                  while IFS= read -r old; do
+                    [[ "$old" == *-linux-x64.AppImage ]] && [ "$old" != "$base" ] && gh release delete-asset "$tag" "$old" --repo "$GITHUB_REPOSITORY" --yes || true
+                  done <<< "$existing_assets"
+                  ;;
+                *-linux-x64.AppImage.sha256)
+                  while IFS= read -r old; do
+                    [[ "$old" == *-linux-x64.AppImage.sha256 ]] && [ "$old" != "$base" ] && gh release delete-asset "$tag" "$old" --repo "$GITHUB_REPOSITORY" --yes || true
+                  done <<< "$existing_assets"
+                  ;;
+                *-mac-arm64.dmg)
+                  while IFS= read -r old; do
+                    [[ "$old" == *-mac-arm64.dmg ]] && [ "$old" != "$base" ] && gh release delete-asset "$tag" "$old" --repo "$GITHUB_REPOSITORY" --yes || true
+                  done <<< "$existing_assets"
+                  ;;
+                *-mac-arm64.dmg.sha256)
+                  while IFS= read -r old; do
+                    [[ "$old" == *-mac-arm64.dmg.sha256 ]] && [ "$old" != "$base" ] && gh release delete-asset "$tag" "$old" --repo "$GITHUB_REPOSITORY" --yes || true
+                  done <<< "$existing_assets"
+                  ;;
+                *-mac-x64.dmg)
+                  while IFS= read -r old; do
+                    [[ "$old" == *-mac-x64.dmg ]] && [ "$old" != "$base" ] && gh release delete-asset "$tag" "$old" --repo "$GITHUB_REPOSITORY" --yes || true
+                  done <<< "$existing_assets"
+                  ;;
+                *-mac-x64.dmg.sha256)
+                  while IFS= read -r old; do
+                    [[ "$old" == *-mac-x64.dmg.sha256 ]] && [ "$old" != "$base" ] && gh release delete-asset "$tag" "$old" --repo "$GITHUB_REPOSITORY" --yes || true
+                  done <<< "$existing_assets"
+                  ;;
+              esac
+            done
+            gh release upload "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --title "Open Design Desktop (Latest)" --notes-file "$notes_file" --prerelease
+          else
+            gh release create "$tag" "${files[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Open Design Desktop (Latest)" \
+              --notes-file "$notes_file" \
+              --prerelease
+          fi
