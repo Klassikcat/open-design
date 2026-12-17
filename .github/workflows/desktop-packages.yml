@@ -1,0 +1,410 @@
+name: Build Desktop Packages
+
+on:
+  push:
+    branches:
+      - fix/linux-shared-runtime-dark-mode
+  workflow_dispatch:
+    inputs:
+      app_version:
+        description: Optional app version override (defaults to <package.json version>-ci.<short-sha>)
+        required: false
+        type: string
+      namespace:
+        description: tools-pack namespace (default uses standard Open Design app identity)
+        required: false
+        default: default
+        type: string
+      build_linux:
+        description: Build Linux x64 AppImage
+        required: false
+        default: true
+        type: boolean
+      build_mac:
+        description: Build macOS DMG (unsigned + ad-hoc signed to bypass Apple Developer signing/notarization)
+        required: false
+        default: true
+        type: boolean
+      mac_arch:
+        description: macOS architecture to build
+        required: false
+        default: arm64
+        type: choice
+        options:
+          - arm64
+          - x64
+          - both
+      containerized:
+        description: Build Linux AppImage inside electronuserland/builder Docker image for glibc 2.27 compatibility
+        required: false
+        default: true
+        type: boolean
+      run_smoke:
+        description: Run xvfb Linux AppImage smoke test after build
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Plan desktop builds
+    runs-on: ubuntu-latest
+    outputs:
+      build_linux: ${{ steps.plan.outputs.build_linux }}
+      build_mac: ${{ steps.plan.outputs.build_mac }}
+      mac_matrix: ${{ steps.plan.outputs.mac_matrix }}
+    steps:
+      - name: Compute build matrix
+        id: plan
+        env:
+          BUILD_LINUX: ${{ github.event_name != 'workflow_dispatch' || inputs.build_linux }}
+          BUILD_MAC: ${{ github.event_name != 'workflow_dispatch' || inputs.build_mac }}
+          MAC_ARCH: ${{ inputs.mac_arch || 'arm64' }}
+        run: |
+          set -euo pipefail
+          case "$MAC_ARCH" in
+            arm64) mac_matrix='[{"arch":"arm64","runner":"macos-15"}]' ;;
+            x64) mac_matrix='[{"arch":"x64","runner":"macos-15-intel"}]' ;;
+            both) mac_matrix='[{"arch":"arm64","runner":"macos-15"},{"arch":"x64","runner":"macos-15-intel"}]' ;;
+            *) echo "unsupported mac_arch: $MAC_ARCH" >&2; exit 1 ;;
+          esac
+
+          {
+            echo "build_linux=${BUILD_LINUX}"
+            echo "build_mac=${BUILD_MAC}"
+            echo "mac_matrix=${mac_matrix}"
+          } >> "$GITHUB_OUTPUT"
+
+  build_linux_appimage:
+    name: Build Linux x64 AppImage
+    needs: plan
+    if: ${{ needs.plan.outputs.build_linux == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 10.33.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve build metadata
+        id: meta
+        env:
+          INPUT_APP_VERSION: ${{ inputs.app_version }}
+          INPUT_NAMESPACE: ${{ inputs.namespace }}
+          CONTAINERIZED: ${{ github.event_name != 'workflow_dispatch' || inputs.containerized }}
+          RUN_SMOKE: ${{ inputs.run_smoke || false }}
+        run: |
+          set -euo pipefail
+          short_sha="$(git rev-parse --short=7 HEAD)"
+          base_version="$(node -p 'JSON.parse(require("node:fs").readFileSync("apps/packaged/package.json", "utf8")).version')"
+          app_version="${INPUT_APP_VERSION:-${base_version}-ci.${short_sha}}"
+          namespace="${INPUT_NAMESPACE:-default}"
+
+          {
+            echo "app_version=${app_version}"
+            echo "namespace=${namespace}"
+            echo "short_sha=${short_sha}"
+            echo "containerized=${CONTAINERIZED}"
+            echo "run_smoke=${RUN_SMOKE}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build Linux AppImage
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          NAMESPACE: ${{ steps.meta.outputs.namespace }}
+          CONTAINERIZED: ${{ steps.meta.outputs.containerized }}
+        run: |
+          set -euo pipefail
+          tools_pack_dir="$RUNNER_TEMP/tools-pack"
+          report_dir="$RUNNER_TEMP/linux-appimage-report"
+          build_json_path="$report_dir/tools-pack.json"
+          build_log_path="$report_dir/tools-pack.log"
+          rm -rf "$tools_pack_dir"
+          mkdir -p "$report_dir"
+          : > "$build_log_path"
+
+          build_args=(
+            exec tools-pack linux build
+            --dir "$tools_pack_dir"
+            --namespace "$NAMESPACE"
+            --portable
+            --app-version "$APP_VERSION"
+            --to appimage
+            --json
+          )
+          if [ "$CONTAINERIZED" = "true" ]; then
+            build_args+=(--containerized)
+          fi
+
+          if build_output="$(pnpm "${build_args[@]}" 2> >(tee -a "$build_log_path" >&2))"; then
+            printf '%s\n' "$build_output" | tee "$build_json_path"
+            node -e 'const fs = require("node:fs"); JSON.parse(fs.readFileSync(process.argv[1], "utf8"));' "$build_json_path"
+          else
+            build_status=$?
+            printf '%s\n' "$build_output" | tee "$build_json_path"
+            exit "$build_status"
+          fi
+
+      - name: Stage AppImage and checksum
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          NAMESPACE: ${{ steps.meta.outputs.namespace }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          builder_dir="$RUNNER_TEMP/tools-pack/out/linux/namespaces/$NAMESPACE/builder"
+          artifacts_dir="$RUNNER_TEMP/linux-appimage-artifacts"
+          rm -rf "$artifacts_dir"
+          mkdir -p "$artifacts_dir"
+
+          source_appimage="$(find "$builder_dir" -maxdepth 1 -type f -name '*.AppImage' | head -n 1)"
+          if [ -z "$source_appimage" ] || [ ! -f "$source_appimage" ]; then
+            echo "expected AppImage not found under $builder_dir" >&2
+            ls -la "$builder_dir" >&2 || true
+            exit 1
+          fi
+
+          target_name="open-design-${APP_VERSION}-linux-x64.AppImage"
+          target_path="$artifacts_dir/$target_name"
+          cp "$source_appimage" "$target_path"
+          chmod +x "$target_path"
+
+          (
+            cd "$artifacts_dir"
+            sha256sum "$target_name" > "${target_name}.sha256"
+          )
+
+          checksum="$(awk '{print $1}' "${target_path}.sha256")"
+          size_human="$(du -h "$target_path" | awk '{print $1}')"
+
+          {
+            echo "## Linux x64 AppImage"
+            echo ""
+            echo "- **Version**: \`${APP_VERSION}\`"
+            echo "- **Commit**: \`${SHORT_SHA}\`"
+            echo "- **Namespace**: \`${NAMESPACE}\`"
+            echo "- **File**: \`${target_name}\` (${size_human})"
+            echo "- **SHA-256**: \`${checksum}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke Linux AppImage runtime
+        if: ${{ steps.meta.outputs.run_smoke == 'true' }}
+        working-directory: e2e
+        env:
+          OD_PACKAGED_E2E_LINUX_APPIMAGE: "1"
+          OD_PACKAGED_E2E_NAMESPACE: ${{ steps.meta.outputs.namespace }}
+          OD_PACKAGED_E2E_SCREENSHOT_PATH: ${{ runner.temp }}/linux-appimage-report/screenshots/open-design-linux-smoke.png
+          OD_PACKAGED_E2E_TOOLS_PACK_DIR: ${{ runner.temp }}/tools-pack
+        run: |
+          set -euo pipefail
+          report_dir="$RUNNER_TEMP/linux-appimage-report"
+          mkdir -p "$report_dir/screenshots"
+          sudo apt-get update 2>&1 | tee "$report_dir/apt-get-update.log"
+          sudo apt-get install -y xvfb 2>&1 | tee "$report_dir/apt-get-install-xvfb.log"
+          xvfb-run -a pnpm test specs/linux.spec.ts 2>&1 | tee "$report_dir/vitest.log"
+
+      - name: Upload Linux AppImage artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: open-design-${{ steps.meta.outputs.app_version }}-linux-x64-appimage
+          path: ${{ runner.temp }}/linux-appimage-artifacts
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Linux build report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: open-design-${{ steps.meta.outputs.app_version }}-linux-x64-build-report
+          path: ${{ runner.temp }}/linux-appimage-report
+          if-no-files-found: warn
+          retention-days: 7
+
+  build_mac_dmg:
+    name: Build macOS ${{ matrix.arch }} DMG
+    needs: plan
+    if: ${{ needs.plan.outputs.build_mac == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.mac_matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 10.33.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve build metadata
+        id: meta
+        env:
+          INPUT_APP_VERSION: ${{ inputs.app_version }}
+          INPUT_NAMESPACE: ${{ inputs.namespace }}
+          MAC_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          short_sha="$(git rev-parse --short=7 HEAD)"
+          base_version="$(node -p 'JSON.parse(require("node:fs").readFileSync("apps/packaged/package.json", "utf8")).version')"
+          app_version="${INPUT_APP_VERSION:-${base_version}-ci.${short_sha}}"
+          namespace="${INPUT_NAMESPACE:-default}"
+
+          {
+            echo "app_version=${app_version}"
+            echo "namespace=${namespace}"
+            echo "short_sha=${short_sha}"
+            echo "mac_arch=${MAC_ARCH}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build unsigned macOS .app bundle
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          NAMESPACE: ${{ steps.meta.outputs.namespace }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          set -euo pipefail
+          tools_pack_dir="$RUNNER_TEMP/tools-pack"
+          report_dir="$RUNNER_TEMP/mac-dmg-report"
+          build_json_path="$report_dir/tools-pack.json"
+          build_log_path="$report_dir/tools-pack.log"
+          rm -rf "$tools_pack_dir"
+          mkdir -p "$report_dir"
+          : > "$build_log_path"
+
+          build_args=(
+            exec tools-pack mac build
+            --dir "$tools_pack_dir"
+            --namespace "$NAMESPACE"
+            --portable
+            --app-version "$APP_VERSION"
+            --mac-compression normal
+            --to app
+            --json
+          )
+
+          if build_output="$(pnpm "${build_args[@]}" 2> >(tee -a "$build_log_path" >&2))"; then
+            printf '%s\n' "$build_output" | tee "$build_json_path"
+            node -e 'const fs = require("node:fs"); JSON.parse(fs.readFileSync(process.argv[1], "utf8"));' "$build_json_path"
+          else
+            build_status=$?
+            printf '%s\n' "$build_output" | tee "$build_json_path"
+            exit "$build_status"
+          fi
+
+      - name: Ad-hoc sign .app and package DMG
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          NAMESPACE: ${{ steps.meta.outputs.namespace }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          MAC_ARCH: ${{ steps.meta.outputs.mac_arch }}
+        run: |
+          set -euo pipefail
+          report_dir="$RUNNER_TEMP/mac-dmg-report"
+          build_json_path="$report_dir/tools-pack.json"
+          app_path="$(node -e 'const fs = require("node:fs"); const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); if (!data.appPath) process.exit(1); process.stdout.write(data.appPath);' "$build_json_path")"
+          if [ ! -d "$app_path" ]; then
+            echo "expected .app bundle not found at $app_path" >&2
+            exit 1
+          fi
+
+          # Strip extended attributes and apply an ad-hoc signature so Apple Silicon
+          # executes the bundle without an Apple Developer certificate or notarization.
+          xattr -cr "$app_path"
+          codesign --force --deep --sign - "$app_path"
+          codesign --verify --deep --strict --verbose=2 "$app_path" 2>&1 | tee "$report_dir/codesign-verify.log"
+
+          staging_dir="$RUNNER_TEMP/mac-dmg-staging"
+          artifacts_dir="$RUNNER_TEMP/mac-dmg-artifacts"
+          rm -rf "$staging_dir" "$artifacts_dir"
+          mkdir -p "$staging_dir" "$artifacts_dir"
+
+          app_name="$(basename "$app_path")"
+          ditto "$app_path" "$staging_dir/$app_name"
+          ln -s /Applications "$staging_dir/Applications"
+
+          target_name="open-design-${APP_VERSION}-mac-${MAC_ARCH}.dmg"
+          target_path="$artifacts_dir/$target_name"
+          hdiutil create \
+            -volname "Open Design" \
+            -srcfolder "$staging_dir" \
+            -ov \
+            -format UDZO \
+            "$target_path"
+
+          (
+            cd "$artifacts_dir"
+            shasum -a 256 "$target_name" > "${target_name}.sha256"
+          )
+
+          checksum="$(awk '{print $1}' "${target_path}.sha256")"
+          size_human="$(du -h "$target_path" | awk '{print $1}')"
+
+          {
+            echo "## macOS ${MAC_ARCH} DMG (Ad-hoc Signed)"
+            echo ""
+            echo "- **Version**: \`${APP_VERSION}\`"
+            echo "- **Commit**: \`${SHORT_SHA}\`"
+            echo "- **Namespace**: \`${NAMESPACE}\`"
+            echo "- **File**: \`${target_name}\` (${size_human})"
+            echo "- **SHA-256**: \`${checksum}\`"
+            echo "- **Signing**: Ad-hoc (\`codesign --force --deep --sign -\`), no Apple Developer certificate or notarization"
+            echo ""
+            echo "### Gatekeeper Bypass (first launch after copying to \`/Applications\`)"
+            echo ""
+            echo '```bash'
+            echo "xattr -cr \"/Applications/${app_name}\""
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: open-design-${{ steps.meta.outputs.app_version }}-mac-${{ matrix.arch }}-dmg
+          path: ${{ runner.temp }}/mac-dmg-artifacts
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload macOS build report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: open-design-${{ steps.meta.outputs.app_version }}-mac-${{ matrix.arch }}-build-report
+          path: ${{ runner.temp }}/mac-dmg-report
+          if-no-files-found: warn
+          retention-days: 7
