@@ -548,6 +548,10 @@ async function writeAssembledApp(
     private: true,
     main: "main.cjs",
     dependencies,
+    overrides: dependencies,
+    pnpm: {
+      overrides: dependencies,
+    },
     description: "Local-first design product: detects your installed code-agent CLI, runs design skills + design systems, streams artifacts into a sandboxed preview.",
     author: "Open Design Team",
     repository: {
