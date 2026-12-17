@@ -70,9 +70,9 @@ jobs:
         run: |
           set -euo pipefail
           case "$MAC_ARCH" in
-            arm64) mac_matrix='[{"arch":"arm64","runner":"macos-14"}]' ;;
+            arm64) mac_matrix='[{"arch":"arm64","runner":"macos-15"}]' ;;
             x64) mac_matrix='[{"arch":"x64","runner":"macos-15-intel"}]' ;;
-            both) mac_matrix='[{"arch":"arm64","runner":"macos-14"},{"arch":"x64","runner":"macos-15-intel"}]' ;;
+            both) mac_matrix='[{"arch":"arm64","runner":"macos-15"},{"arch":"x64","runner":"macos-15-intel"}]' ;;
             *) echo "unsupported mac_arch: $MAC_ARCH" >&2; exit 1 ;;
           esac
 
@@ -413,7 +413,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Download built package artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: ${{ runner.temp }}/release-downloads
           merge-multiple: true
