@@ -2113,6 +2113,15 @@ export function getProject(db: SqliteDb, id: string) {
   return row ? normalizeProject(row) : null;
 }
 
+const projectCreatedListeners = new WeakMap<SqliteDb, Set<() => void>>();
+
+export function subscribeProjectCreated(db: SqliteDb, listener: () => void) {
+  const listeners = projectCreatedListeners.get(db) ?? new Set<() => void>();
+  projectCreatedListeners.set(db, listeners);
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export function insertProject(db: SqliteDb, p: DbRow) {
   db.prepare(
     `INSERT INTO projects
@@ -2130,6 +2139,15 @@ export function insertProject(db: SqliteDb, p: DbRow) {
     p.createdAt,
     p.updatedAt,
   );
+  const listeners = projectCreatedListeners.get(db);
+  if (listeners?.size) {
+    // The enclosing SQLite transaction also binds the workspace and may roll back.
+    const id = p.id;
+    queueMicrotask(() => {
+      if (!db.open || !db.prepare('SELECT 1 FROM projects WHERE id = ?').get(id)) return;
+      for (const notify of listeners) notify();
+    });
+  }
   return getProject(db, p.id);
 }
 

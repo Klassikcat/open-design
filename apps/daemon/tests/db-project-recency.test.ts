@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { acceptProjectUserSubmission, getProjectUserSubmission, closeDatabase, getProject, insertProject, listProjects, listUnboundProjects, listWorkspaceProjects, ensureWorkspaceProject, insertConversation, upsertMessage, recordProjectUserQuery, openDatabase, updateProject } from '../src/db.js';
+import { acceptProjectUserSubmission, getProjectUserSubmission, closeDatabase, getProject, insertProject, subscribeProjectCreated, listProjects, listUnboundProjects, listWorkspaceProjects, ensureWorkspaceProject, insertConversation, upsertMessage, recordProjectUserQuery, openDatabase, updateProject } from '../src/db.js';
 
 describe('project user-query recency', () => {
   let dir: string;
@@ -13,6 +13,25 @@ describe('project user-query recency', () => {
     insertProject(db, { id: 'p', name: 'Project', createdAt: 1, updatedAt: 2 });
     return db;
   };
+
+  it('signals only committed additions to active project catalog subscribers', async () => {
+    const db = seed();
+    let changes = 0;
+    const unsubscribe = subscribeProjectCreated(db, () => { changes++; });
+    const add = (id: string) => insertProject(db, { id, name: id, createdAt: 1, updatedAt: 1 });
+    expect(() => db.transaction(() => {
+      add('rolled-back');
+      throw new Error('abort');
+    })()).toThrow('abort');
+    db.transaction(() => add('committed'))();
+    expect(changes).toBe(0);
+    await Promise.resolve();
+    expect(changes).toBe(1);
+    unsubscribe();
+    add('later');
+    await Promise.resolve();
+    expect(changes).toBe(1);
+  });
 
   it('persists a monotonic send timestamp without changing content activity', () => {
     const db = seed();

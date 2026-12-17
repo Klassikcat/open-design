@@ -343,6 +343,27 @@ describe('App project list across a workspace switch', () => {
     resetProjectDisplaySnapshots();
   });
 
+  it('shows an externally created local project without focus or navigation', async () => {
+    let catalog: EventTarget;
+    vi.stubGlobal('EventSource', class extends EventTarget {
+      constructor(url: string) {
+        super();
+        if (url === '/api/project-catalog/events') catalog = this;
+      }
+      close() {}
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ context: null })));
+    const existing = project('existing', 'Existing');
+    vi.mocked(listProjects).mockResolvedValue([existing]);
+    render(<App />);
+    await screen.findByTestId('entry-project-existing');
+    vi.mocked(listProjects).mockResolvedValue([existing, project('external', 'External')]);
+    await act(async () => {
+      catalog.dispatchEvent(new MessageEvent('project-created', { data: '{}' }));
+    });
+    expect(screen.getByTestId('entry-project-external')).toBeTruthy();
+  });
+
   it('keeps locally shared projects on the All projects page before the shared catalog catches up', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const pathname = new URL(String(input), 'http://d.local').pathname;

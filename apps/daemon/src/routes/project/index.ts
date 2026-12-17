@@ -120,6 +120,7 @@ import {
   getConversation,
   ensureTeamProjectCommentConversations,
   getFirstProjectConversation,
+  subscribeProjectCreated,
   SYNC_KEEPS_UPDATED_AT,
 } from '../../db.js';
 import {
@@ -3356,6 +3357,14 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
       }
       sendApiError(res, 400, 'BAD_REQUEST', String(err));
     }
+  });
+
+  app.get('/api/project-catalog/events', (_req, res) => {
+    const sse = createSseResponse(res);
+    // Never broadcast project data: each client re-reads its authorized list.
+    const unsubscribe = subscribeProjectCreated(db, () => sse.send('project-created', {}));
+    res.on('close', unsubscribe);
+    sse.send('ready', {});
   });
 
   app.get('/api/projects', async (_req, res) => {

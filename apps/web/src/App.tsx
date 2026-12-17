@@ -199,6 +199,7 @@ import { isMacPlatform } from './utils/platform';
 import { randomUUID } from './utils/uuid';
 import { summarizeProjectNameFromPrompt } from './utils/projectName';
 import { armCompletionFeedbackOnFirstGesture } from './utils/notifications';
+import { useEventStream } from './hooks/useEventStream';
 import { useGlobalRunNotices } from './hooks/useGlobalRunNotices';
 import {
   amrBalanceGateScopeForWorkspaceContext,
@@ -234,6 +235,7 @@ import {
   importClaudeDesignZip,
   importFolderProject,
   invalidatePluginCatalogCache,
+  invalidateProjectLists,
   invalidateWorkspaceProjectLists,
   listWorkspaceProjectSummaries,
   listProjects,
@@ -2833,22 +2835,23 @@ function AppInner() {
     [refreshProjectsStrict],
   );
 
-  const refreshProjectsAfterTeamCatalogChange = useCallback(() => {
-    const context = workspaceContextRef.current;
-    if (!context) return;
-    invalidateWorkspaceProjectLists(
-      context,
-      currentWorkspaceAccountGeneration(),
-    );
+  const refreshProjectCatalog = useCallback(() => {
+    invalidateProjectLists(workspaceContextRef.current);
     // Preserve the exact principal's last-good rows while the authoritative
     // list reconciles. The request/reconcile pair independently captures and
     // rechecks account + Workspace identity, so a late response cannot cross a
     // switch boundary.
     void refreshProjectsStrict().catch((error: unknown) => {
-      console.error('[projects] failed to refresh after team catalog change', error);
+      console.error('[projects] failed to refresh after catalog change', error);
     });
   }, [refreshProjectsStrict]);
-  refreshProjectCatalogRef.current = refreshProjectsAfterTeamCatalogChange;
+  refreshProjectCatalogRef.current = refreshProjectCatalog;
+  useEventStream('/api/project-catalog/events', {
+    events: { 'project-created': refreshProjectCatalog },
+    onActive: (reason) => {
+      if (reason === 'connected') void refreshProjects();
+    },
+  });
 
   useEffect(() => {
     // Bootstrap already reads this exact scope on mount. Only re-list after

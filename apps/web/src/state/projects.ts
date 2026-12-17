@@ -104,6 +104,11 @@ export function invalidateWorkspaceProjectLists(
   markProjectDisplaySnapshotsDirty({ context, accountGeneration });
 }
 
+export function invalidateProjectLists(context: WorkspaceCollabContext | null | undefined): void {
+  if (context) invalidateWorkspaceProjectLists(context, currentWorkspaceAccountGeneration());
+  evictCoalescedGet('local-projects');
+}
+
 export type WorkspaceContextForWrite = {
   context: WorkspaceCollabContext | null;
   loading: boolean;
@@ -819,13 +824,7 @@ export async function createProject(
         markProjectCreatedByViewer(created.project.id, input.workspaceContext ?? null);
         // Returning Home immediately must not replay the pre-create list from
         // the GET coalescer's one-second window (including in-flight reads).
-        if (input.workspaceContext) {
-          invalidateWorkspaceProjectLists(
-            input.workspaceContext,
-            currentWorkspaceAccountGeneration(),
-          );
-        }
-        evictCoalescedGet('local-projects');
+        invalidateProjectLists(input.workspaceContext);
         return created;
       }
       if (await isDaemonProxyConnectionFailure(resp)) {
