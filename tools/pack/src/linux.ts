@@ -215,6 +215,8 @@ export function buildDockerArgs(
     "-v",
     `${electronBuilderCache}:/home/builder/.cache/electron-builder`,
     "-e",
+    "CI=true",
+    "-e",
     "HOME=/home/builder",
     "-e",
     "ELECTRON_CACHE=/home/builder/.cache/electron",
